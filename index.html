@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#050a0f" />
+  <meta name="description" content="Golden Gate: Fogfall — a 12-minute action roguelite on the Golden Gate Bridge. Runs offline in your browser." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23050a0f'/%3E%3Cpath d='M6 42h52M14 42V26m36 16V26M8 26h48M20 26v16m8-16v16m8-16v16m8-16v16' stroke='%23f6c76a' stroke-width='3' fill='none'/%3E%3Ccircle cx='32' cy='46' r='4' fill='%23ff6b3d'/%3E%3C/svg%3E" />
+  <title>Golden Gate: Fogfall</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="viewport">
+    <div id="stage" aria-label="Golden Gate: Fogfall game">
+      <canvas id="game" width="1600" height="900"></canvas>
+      <div id="vignette"></div>
+      <div id="grain"></div>
+
+      <!-- ============================== HUD =============================== -->
+      <div id="hud" class="hidden" aria-live="off">
+        <div id="hud-top">
+          <div class="hud-panel vitals-panel">
+            <div class="hud-kicker">VITALS <span id="character-tag">WARDEN</span></div>
+            <div class="vitals-row">
+              <div class="hp-numbers"><span id="hp-value">100</span><span class="hp-slash">/</span><span id="hp-max">100</span></div>
+              <div id="revive-indicator" class="revive-indicator hidden">✚ SWITCH ARMED</div>
+            </div>
+            <div class="bar hp-bar"><div id="hp-fill"></div><div id="hp-chip"></div></div>
+          </div>
+
+          <div id="clock-panel">
+            <div id="tide-label" class="hud-kicker">TIDE I · THE APPROACH</div>
+            <div id="clock">12:00</div>
+            <div class="hud-sub" id="clock-sub">UNTIL FOGFALL</div>
+          </div>
+
+          <div class="hud-panel stats-panel">
+            <div class="stat-cell"><span class="hud-kicker">KILLS</span><strong id="kills">0</strong></div>
+            <div class="stat-rule"></div>
+            <div class="stat-cell"><span class="hud-kicker">SCORE</span><strong id="score">0</strong></div>
+          </div>
+        </div>
+
+        <div id="boss-bar" class="hidden">
+          <div class="boss-meta">
+            <span id="boss-name">THE GATEMAN</span>
+            <span id="boss-sub">KEEPER OF THE NORTH TOWER</span>
+            <span id="boss-hp">1250 / 1250</span>
+          </div>
+          <div class="bar boss-bar"><div id="boss-fill"></div></div>
+        </div>
+
+        <div id="combo-panel" class="hidden">
+          <div id="combo-value">×1.0</div>
+          <div id="combo-label">COMBO</div>
+          <div class="combo-bar"><div id="combo-fill"></div></div>
+        </div>
+
+        <div id="hud-bottom">
+          <div id="loadout-panel">
+            <div class="hud-kicker loadout-kicker">FIELD LOADOUT</div>
+            <div id="loadout" aria-label="Current build"></div>
+          </div>
+
+          <div id="xp-panel">
+            <div id="level-badge"><span>LV</span><strong id="level-value">1</strong></div>
+            <div class="xp-bar-wrap">
+              <div class="xp-labels"><span>NEURAL SYNC</span><span id="xp-label">0 / 13 XP</span></div>
+              <div class="bar xp-bar"><div id="xp-fill"></div></div>
+            </div>
+          </div>
+
+          <div id="abilities">
+            <div class="ability" id="dash-ability">
+              <div class="ability-key">SPACE</div>
+              <div class="ability-icon">➤</div>
+              <div class="ability-name">DASH</div>
+              <div class="ability-cd" id="dash-cd"></div>
+              <div class="ability-time" id="dash-time"></div>
+            </div>
+            <div class="ability" id="pulse-ability">
+              <div class="ability-key">E</div>
+              <div class="ability-icon">◉</div>
+              <div class="ability-name">PULSE</div>
+              <div class="ability-cd" id="pulse-cd"></div>
+              <div class="ability-time" id="pulse-time"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="toasts" aria-live="polite"></div>
+      <div id="tips" aria-live="polite"></div>
+
+      <!-- ============================ TITLE ============================ -->
+      <section class="screen active title-screen" id="screen-title">
+        <div class="title-topline">
+          <span>BRIDGE AUTHORITY // EMERGENCY RELIEF</span>
+          <span class="title-live"><i></i> NIGHT SHIFT 04</span>
+          <span>37.8199° N &nbsp; 122.4783° W</span>
+        </div>
+
+        <div class="title-main">
+          <div class="eyebrow">A NIGHT SHIFT ACTION ROGUELITE</div>
+          <h1>GOLDEN<br /><span>GATE</span></h1>
+          <div class="title-word">FOGFALL</div>
+          <p class="title-tagline">The fog came in with the tide.<br />It has been walking the span ever since.</p>
+
+          <nav class="menu" aria-label="Main menu">
+            <button class="menu-btn primary" data-action="open-deploy">
+              <span class="idx">01</span><span class="label">DEPLOY</span><span class="arrow">→</span>
+            </button>
+            <button class="menu-btn" data-action="open-armory">
+              <span class="idx">02</span><span class="label">ARMORY</span><span class="arrow">→</span>
+            </button>
+            <button class="menu-btn" data-action="open-manual">
+              <span class="idx">03</span><span class="label">FIELD MANUAL</span><span class="arrow">→</span>
+            </button>
+            <button class="menu-btn" data-action="open-settings">
+              <span class="idx">04</span><span class="label">SETTINGS</span><span class="arrow">→</span>
+            </button>
+          </nav>
+
+          <div class="title-meta">
+            <span>BUILD 1.0.0</span><span class="dot">·</span><span>OFFLINE READY</span><span class="dot">·</span><span>HEADPHONES RECOMMENDED</span>
+          </div>
+        </div>
+
+        <aside class="title-status" aria-label="Bridge status">
+          <div class="status-head"><span>LIVE BRIDGE TELEMETRY</span><i></i></div>
+          <div class="status-row"><span>BRIDGE STATUS</span><strong>OPEN — NO TRAFFIC</strong></div>
+          <div class="status-row"><span>FOG DENSITY</span><strong class="warn">EXTREME</strong></div>
+          <div class="status-row"><span>VISIBILITY</span><strong>40 METERS</strong></div>
+          <div class="status-row"><span>RELIEF</span><strong class="warn">NONE SCHEDULED</strong></div>
+          <div class="status-wave">
+            <svg viewBox="0 0 220 54" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M0 40 L18 36 L28 42 L44 20 L54 37 L69 31 L82 45 L98 34 L112 39 L124 12 L136 37 L150 30 L165 41 L180 27 L196 36 L208 32 L220 39" fill="none" stroke="currentColor" stroke-width="1.2"/>
+            </svg>
+            <span>SEISMIC: 0.04</span>
+          </div>
+        </aside>
+
+        <div class="title-footer">
+          <div class="currency-pill"><span class="cur-icon">◈</span><span id="title-tokens">0</span><span class="cur-label">BRIDGE SCRIP</span></div>
+          <div class="best-pill">BEST SCORE <strong id="title-best">0</strong></div>
+          <div class="build-pill">RUNS <strong id="title-runs">0</strong></div>
+        </div>
+      </section>
+
+      <!-- ============================ DEPLOY ============================ -->
+      <section class="screen deploy-screen" id="screen-deploy">
+        <header class="screen-head">
+          <button class="back-btn" data-action="title">← BACK</button>
+          <div class="screen-heading"><span class="hud-kicker">RELIEF OPERATION</span><h2>CHOOSE YOUR WARDEN</h2></div>
+          <div class="currency-pill"><span class="cur-icon">◈</span><span id="deploy-tokens">0</span></div>
+        </header>
+
+        <div id="character-grid" class="character-grid"></div>
+
+        <div class="deploy-footer">
+          <div class="difficulty-wrap">
+            <div class="hud-kicker">TIDE CONDITIONS</div>
+            <div id="difficulty-select" class="difficulty-select"></div>
+          </div>
+          <div class="launch-wrap">
+            <div id="launch-detail" class="launch-detail">WARDEN · STANDARD WATCH</div>
+            <button class="btn primary launch-btn" id="launch-btn">DESCEND ONTO THE BRIDGE <span>→</span></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================ ARMORY ============================ -->
+      <section class="screen armory-screen" id="screen-armory">
+        <header class="screen-head">
+          <button class="back-btn" data-action="title">← BACK</button>
+          <div class="screen-heading"><span class="hud-kicker">PERSISTENT PROGRESSION</span><h2>THE ARMORY</h2></div>
+          <div class="currency-pill large"><span class="cur-icon">◈</span><span id="armory-tokens">0</span><span class="cur-label">BRIDGE SCRIP</span></div>
+        </header>
+
+        <p class="screen-intro">Spend Bridge Scrip on permanent rig upgrades. Everything here survives the run — and the fog.</p>
+        <div id="armory-grid" class="armory-grid"></div>
+        <div class="armory-note"><span>◈</span> Scrip is earned from every deployment: score, kills, level, and bosses. Better difficulties pay more.</div>
+      </section>
+
+      <!-- ========================== FIELD MANUAL ========================== -->
+      <section class="screen manual-screen" id="screen-manual">
+        <header class="screen-head">
+          <button class="back-btn" data-action="title">← BACK</button>
+          <div class="screen-heading"><span class="hud-kicker">BRIDGE AUTHORITY ARCHIVE</span><h2>FIELD MANUAL</h2></div>
+          <div class="manual-tabs" id="manual-tabs">
+            <button class="tab active" data-manual="controls">CONTROLS</button>
+            <button class="tab" data-manual="bestiary">BESTIARY</button>
+            <button class="tab" data-manual="records">RECORDS</button>
+          </div>
+        </header>
+        <div id="manual-content" class="manual-content"></div>
+      </section>
+
+      <!-- ============================ SETTINGS ============================ -->
+      <section class="screen settings-screen" id="screen-settings">
+        <header class="screen-head">
+          <button class="back-btn" data-action="title">← BACK</button>
+          <div class="screen-heading"><span class="hud-kicker">OPERATOR PREFERENCES</span><h2>SETTINGS</h2></div>
+          <div class="settings-version">BUILD 1.0.0</div>
+        </header>
+
+        <div class="settings-grid">
+          <div class="settings-card">
+            <div class="card-kicker">AUDIO</div>
+            <label class="slider-row"><span>MASTER</span><input type="range" min="0" max="100" id="set-master" /><em id="val-master">70</em></label>
+            <label class="slider-row"><span>MUSIC</span><input type="range" min="0" max="100" id="set-music" /><em id="val-music">55</em></label>
+            <label class="slider-row"><span>SFX</span><input type="range" min="0" max="100" id="set-sfx" /><em id="val-sfx">80</em></label>
+            <p class="setting-note">Procedural audio — every hit, arc, and roar is synthesized live.</p>
+          </div>
+          <div class="settings-card">
+            <div class="card-kicker">DISPLAY & FEEL</div>
+            <button class="toggle-row" data-toggle="shake"><span>SCREEN SHAKE</span><i class="toggle on"></i></button>
+            <button class="toggle-row" data-toggle="damageNumbers"><span>DAMAGE NUMBERS</span><i class="toggle on"></i></button>
+            <button class="toggle-row" data-toggle="autoFire"><span>AUTO-FIRE</span><i class="toggle on"></i></button>
+            <button class="toggle-row" data-toggle="hints"><span>FIELD HINTS</span><i class="toggle on"></i></button>
+            <button class="toggle-row" data-toggle="fullscreen"><span>FULLSCREEN</span><i class="toggle"></i></button>
+          </div>
+          <div class="settings-card wide">
+            <div class="card-kicker">SAVE DATA</div>
+            <p class="setting-note left">Progress is stored locally in this browser. No account, no network, no telemetry.</p>
+            <div class="danger-row">
+              <button class="btn ghost danger" id="reset-save">RESET ALL PROGRESS</button>
+              <span id="reset-note">This cannot be undone.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================= PAUSE ============================= -->
+      <section class="screen overlay-screen" id="screen-pause">
+        <div class="modal pause-modal">
+          <div class="modal-kicker">SHIFT INTERRUPTED</div>
+          <h2>PAUSED</h2>
+          <div class="pause-stats">
+            <div><span>TIME</span><strong id="pause-time">00:00</strong></div>
+            <div><span>KILLS</span><strong id="pause-kills">0</strong></div>
+            <div><span>LEVEL</span><strong id="pause-level">1</strong></div>
+          </div>
+          <div class="modal-actions">
+            <button class="btn primary" data-action="resume">RESUME <span>ESC</span></button>
+            <button class="btn ghost" data-action="restart">RESTART RUN</button>
+            <button class="btn ghost danger" data-action="abandon">ABANDON RUN</button>
+          </div>
+          <div class="modal-note">Tip: Pulse (E) deletes enemy bullets. Dash (Space) makes you briefly untouchable.</div>
+        </div>
+      </section>
+
+      <!-- ============================ LEVEL UP ============================ -->
+      <section class="screen overlay-screen levelup-screen" id="screen-levelup">
+        <div class="levelup-head">
+          <div>
+            <div class="modal-kicker">NEURAL SYNC COMPLETE</div>
+            <h2>LEVEL <span id="levelup-number">2</span></h2>
+          </div>
+          <div class="levelup-tools">
+            <button class="btn ghost small" id="reroll-btn">REROLL <span id="reroll-count">1</span> <em>R</em></button>
+            <button class="btn ghost small" id="skip-btn">SKIP <em>+15 HP</em></button>
+          </div>
+        </div>
+        <div id="upgrade-cards" class="upgrade-cards"></div>
+        <div class="levelup-foot">CHOOSE ONE · PRESS 1, 2, OR 3</div>
+      </section>
+
+      <!-- ============================ RESULTS ============================ -->
+      <section class="screen overlay-screen results-screen" id="screen-results">
+        <div class="modal results-modal">
+          <div id="results-kicker" class="modal-kicker">SHIFT TERMINATED</div>
+          <h2 id="results-title">THE FOG TAKES THE SPAN</h2>
+          <p id="results-sub" class="results-sub">But the bridge remembers every shift.</p>
+          <div class="results-score">
+            <span>FINAL SCORE</span>
+            <strong id="results-score">0</strong>
+            <div id="results-best" class="best-badge hidden">NEW BEST</div>
+          </div>
+          <div class="results-grid">
+            <div><span>TIME</span><strong id="result-time">00:00</strong></div>
+            <div><span>KILLS</span><strong id="result-kills">0</strong></div>
+            <div><span>LEVEL</span><strong id="result-level">1</strong></div>
+            <div><span>MAX COMBO</span><strong id="result-combo">0</strong></div>
+            <div><span>BOSSES</span><strong id="result-bosses">0</strong></div>
+            <div><span>DAMAGE TAKEN</span><strong id="result-damage">0</strong></div>
+          </div>
+          <div class="results-reward">
+            <span class="cur-icon">◈</span>
+            <div><strong id="result-tokens">+0</strong><span>BRIDGE SCRIP EARNED</span></div>
+            <div class="reward-breakdown" id="reward-breakdown">SCORE + KILLS + LEVEL</div>
+          </div>
+          <div id="results-achievements" class="results-achievements"></div>
+          <div class="modal-actions results-actions">
+            <button class="btn primary" data-action="redeploy">REDEPLOY</button>
+            <button class="btn ghost" data-action="open-armory">ARMORY</button>
+            <button class="btn ghost" data-action="title">TITLE</button>
+          </div>
+        </div>
+      </section>
+
+      <div id="rotate-hint"><span>↻</span> ROTATE TO LANDSCAPE</div>
+    </div>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/logic.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>
