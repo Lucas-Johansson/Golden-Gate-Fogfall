@@ -5,16 +5,6 @@ Runs offline in your browser. No install, no account, no network.
 
 ![Golden Gate: Fogfall](Screenshots/combat.png)
 
-## Play on macOS
-
-1. Double-click **`Play Golden Gate.command`**.
-2. If macOS asks, choose **Open**.
-3. The game opens in Chrome (or your default browser).
-
-You can also just double-click **`index.html`**.
-
-For the best experience: click **SETTINGS → FULLSCREEN**. Headphones are recommended — the ocean, music, and every sound effect are synthesized live.
-
 ## The shift
 
 The fog came in with the tide. It has been walking the span ever since.
@@ -91,24 +81,6 @@ Auto-Fire is on by default. Your weapons target the nearest threat; hold LMB whe
 - `Screenshots/` — reference captures
 - `Play Golden Gate.command` — macOS launcher
 
-## Troubleshooting
 
-**The launcher does not open.**
-Right-click `Play Golden Gate.command` → **Open**. macOS may require this once for downloaded scripts.
-Or simply double-click `index.html`.
 
-**There is no sound.**
-Click once anywhere in the game. Browsers require a user gesture before audio can start. Then check `SETTINGS → AUDIO`.
-
-**My progress did not save.**
-Progress uses browser `localStorage`. Keep the game at the same file location, and use the same browser. Chrome is recommended. Private/incognito windows do not keep saves.
-
-**The game looks small or has black bars.**
-The game maintains a 1600×900 frame. Use **SETTINGS → FULLSCREEN** for the largest view. On a 16:10 Mac display, thin bars at the top and bottom are normal.
-
-**I want a clean save.**
-`SETTINGS → SAVE DATA → RESET ALL PROGRESS` (two clicks).
-
----
-
-Built for the Mac, with everything in one folder. The bridge holds. So do you.
+Built with everything in one folder, The bridge holds. So do you.
