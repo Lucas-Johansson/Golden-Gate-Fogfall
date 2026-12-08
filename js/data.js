@@ -5,10 +5,10 @@
 (function () {
   'use strict';
   const GG = (window.GG = window.GG || {});
-  GG.VERSION = '1.0.0';
+  GG.VERSION = '1.1.0';
   GG.W = 1600;
   GG.H = 900;
-  GG.RUN_LENGTH = 720; // 12:00
+  GG.RUN_LENGTH = 720; // 12:00 (level 1) — each level carries its own length
   GG.SAVE_KEY = 'goldenGateFogfall.save.v1';
 
   GG.CHARACTERS = {
@@ -323,10 +323,26 @@
       id: 'bloater', name: 'BLOATER', hp: 108, speed: 54, dmg: 16, r: 24, xp: 6, score: 48,
       color: '#ff7b8e', dark: '#4a1d2a', unlock: 320, weight: 9,
       desc: 'A pressure vessel of bad news. When it swells, run.'
+    },
+    tidewretch: {
+      id: 'tidewretch', name: 'TIDEWRETCH', hp: 46, speed: 88, dmg: 13, r: 20, xp: 3, score: 24,
+      color: '#7fd8c7', dark: '#123a36', unlock: 0, weight: 32, stage: 2,
+      desc: 'Harbour water wearing a body. When it bursts, two motes crawl out of it.'
+    },
+    sparkjaw: {
+      id: 'sparkjaw', name: 'SPARKJAW', hp: 40, speed: 196, dmg: 15, r: 15, xp: 4, score: 32,
+      color: '#ffd27a', dark: '#43331a', unlock: 45, weight: 20, stage: 2,
+      desc: 'Runs the live conduit. It locks on, then crosses the room in one violent arc.'
+    },
+    floodlight: {
+      id: 'floodlight', name: 'FLOODLIGHT', hp: 68, speed: 64, dmg: 14, r: 22, xp: 6, score: 46,
+      color: '#ff9a5c', dark: '#4a2a17', unlock: 90, weight: 13, stage: 2,
+      desc: 'A work lamp full of appetite. Its beam follows you, and everything close to it moves faster.'
     }
   };
 
-  GG.ENEMY_ORDER = ['mote', 'skitter', 'spitter', 'brute', 'hound', 'wraith', 'bloater'];
+  GG.ENEMY_ORDER = ['mote', 'skitter', 'spitter', 'brute', 'hound', 'wraith', 'bloater',
+    'tidewretch', 'sparkjaw', 'floodlight'];
 
   GG.BOSSES = {
     gateman: {
@@ -348,10 +364,25 @@
       id: 'fogfather', name: 'THE FOGFATHER', subtitle: 'THE THING THE BRIDGE WAS BUILT TO HOLD',
       hp: 5000, speed: 68, r: 82, dmg: 28, color: '#ff5368', ai: 'fogfather', final: true,
       score: 12000, time: 720, desc: 'The tide made flesh. Kill it before the whole span goes under.'
+    },
+    pumpwright: {
+      id: 'pumpwright', name: 'THE PUMPWRIGHT', subtitle: 'IT NEVER GOT THE ORDER TO STOP',
+      hp: 2300, speed: 80, r: 62, dmg: 24, color: '#e0b04a', ai: 'pumpwright', stage: 2,
+      score: 4600, time: 120, desc: 'The undercroft maintenance engine. It has been pumping the harbour into the bridge for forty years.'
+    },
+    lampwright: {
+      id: 'lampwright', name: 'THE LAMPWRIGHT', subtitle: 'IT KEEPS THE DARKNESS LIT',
+      hp: 3100, speed: 92, r: 54, dmg: 22, color: '#ffd27a', ai: 'lampwright', stage: 2,
+      score: 6200, time: 300, desc: 'A nest of service lamps grown together around a wet, patient nerve. It lights you up and calls the others.'
+    },
+    undertow: {
+      id: 'undertow', name: 'THE UNDERTOW', subtitle: 'THE TIDE THAT NEVER NEEDED THE FOG',
+      hp: 6400, speed: 64, r: 88, dmg: 30, color: '#ff4d63', ai: 'undertow', final: true, stage: 2,
+      score: 15000, time: 480, desc: 'The water itself, dragging everything on the span down toward the anchor. Cut it and the bridge breathes.'
     }
   };
 
-  GG.BOSS_ORDER = ['gateman', 'choir', 'navigator', 'fogfather'];
+  GG.BOSS_ORDER = ['gateman', 'choir', 'navigator', 'fogfather', 'pumpwright', 'lampwright', 'undertow'];
 
   GG.DIFFICULTIES = {
     cadet: {
@@ -421,23 +452,80 @@
 
   GG.ARMORY_ORDER = ['hull', 'ammo', 'boots', 'calibration', 'salvage', 'reroll', 'magnet', 'revive'];
 
-  GG.TIDES = [
-    { name: 'THE APPROACH', fog: '#65ddd2', accent: '#ffc857', line: 'The fog is still deciding what you are.' },
-    { name: 'HIGH BEAM', fog: '#e8c56d', accent: '#ffd27a', line: 'The lamps hold. The deck does not feel empty.' },
-    { name: 'THE GATEMAN', fog: '#ff7a5e', accent: '#ffb36b', line: 'Something heavy is walking the north tower.' },
-    { name: 'SALT WIND', fog: '#7cc8d8', accent: '#8ff5d2', line: 'The bay pushes back. So does everything else.' },
-    { name: 'THE FOG CHOIR', fog: '#b99bff', accent: '#d4bdff', line: 'The cables are singing in a key that hurts.' },
-    { name: 'DEAD CALM', fog: '#9fb6b6', accent: '#e8e2c8', line: 'No wind. No gulls. No relief.' },
-    { name: 'THE NAVIGATOR', fog: '#ff9a5c', accent: '#ffd27a', line: 'It has been steering toward this span for years.' },
-    { name: 'FOGFALL', fog: '#ff5368', accent: '#ff9a5c', line: 'The tide is here. So is the thing that made it.' }
-  ];
+  // -----------------------------------------------------------------------
+  // LEVELS — each level is a self-contained shift with its own length, tides,
+  // apex roster and deck art. Level 2 unlocks when level 1 is won.
+  // -----------------------------------------------------------------------
+  GG.LEVELS = {
+    span: {
+      id: 'span', index: 1, num: 'LEVEL 1', name: 'THE SPAN', short: 'SPAN',
+      subtitle: 'NIGHT SHIFT 04', tag: 'DECK WATCH',
+      tagline: 'Twelve minutes on the deck. Hold it.',
+      objective: 'Survive 12:00. Kill the Fogfather.',
+      brief: 'The fog came in with the tide. It has been walking the span ever since.',
+      quote: 'The bridge holds. So do I.',
+      length: 720, tideInterval: 90,
+      bossTimes: [180, 360, 540, 720],
+      bosses: ['gateman', 'choir', 'navigator', 'fogfather'],
+      bg: 'span',
+      clockSub: 'UNTIL FOGFALL',
+      pressure: { hp: 1, dmg: 1, rate: 1, elite: 1 },
+      scoreMul: 1, tokenMul: 1,
+      unlockAfter: null, next: 'undercroft',
+      color: '#ffc857', accent: '#ff6b3d',
+      tides: [
+        { name: 'THE APPROACH', fog: '#65ddd2', accent: '#ffc857', line: 'The fog is still deciding what you are.' },
+        { name: 'HIGH BEAM', fog: '#e8c56d', accent: '#ffd27a', line: 'The lamps hold. The deck does not feel empty.' },
+        { name: 'THE GATEMAN', fog: '#ff7a5e', accent: '#ffb36b', line: 'Something heavy is walking the north tower.' },
+        { name: 'SALT WIND', fog: '#7cc8d8', accent: '#8ff5d2', line: 'The bay pushes back. So does everything else.' },
+        { name: 'THE FOG CHOIR', fog: '#b99bff', accent: '#d4bdff', line: 'The cables are singing in a key that hurts.' },
+        { name: 'DEAD CALM', fog: '#9fb6b6', accent: '#e8e2c8', line: 'No wind. No gulls. No relief.' },
+        { name: 'THE NAVIGATOR', fog: '#ff9a5c', accent: '#ffd27a', line: 'It has been steering toward this span for years.' },
+        { name: 'FOGFALL', fog: '#ff5368', accent: '#ff9a5c', line: 'The tide is here. So is the thing that made it.' }
+      ]
+    },
+    undercroft: {
+      id: 'undercroft', index: 2, num: 'LEVEL 2', name: 'THE UNDERCROFT', short: 'UNDERCROFT',
+      subtitle: 'NIGHT SHIFT 05', tag: 'SUBLEVEL WATCH',
+      tagline: 'Eight minutes below the deck. Break the tide at the source.',
+      objective: 'Survive 8:00. Kill the Undertow.',
+      brief: 'The Fogfather was the fog. The flood is the tide — and the old pump station beneath the deck is still dragging the whole bay up through the span.',
+      quote: 'You killed the fog. Now kill the water.',
+      length: 480, tideInterval: 60,
+      bossTimes: [120, 300, 480],
+      bosses: ['pumpwright', 'lampwright', 'undertow'],
+      bg: 'undercroft',
+      clockSub: 'UNTIL THE FLOOD',
+      pressure: { hp: 1.22, dmg: 1.14, rate: 1.16, elite: 1.05 },
+      scoreMul: 1.3, tokenMul: 1.4,
+      unlockAfter: 'span', next: null,
+      color: '#7fd8c7', accent: '#ff4d63',
+      tides: [
+        { name: 'THE SUMP', fog: '#5fc9c0', accent: '#ffc857', line: 'The water down here is still warm.' },
+        { name: 'RED SERVICE', fog: '#c96a4d', accent: '#ffb36b', line: 'Emergency lights. Nobody left to follow them.' },
+        { name: 'THE PUMPWRIGHT', fog: '#e0b04a', accent: '#ffd27a', line: 'Something is still working the pumps.' },
+        { name: 'RISING LINE', fog: '#7fd8c7', accent: '#8ff5d2', line: 'The water is climbing the ladders.' },
+        { name: 'THE LAMPWRIGHT', fog: '#ffd27a', accent: '#ffe4a6', line: 'Every lamp on the undercroft turns to watch you.' },
+        { name: 'DEAD AIR', fog: '#9aa7a0', accent: '#e8e2c8', line: 'No wind. No way out but up.' },
+        { name: 'THE FLOOD', fog: '#ff7a5e', accent: '#ffb36b', line: 'The pumps have stopped arguing.' },
+        { name: 'THE UNDERTOW', fog: '#ff4d63', accent: '#ff9a5c', line: 'The tide is here. It never needed the fog.' }
+      ]
+    }
+  };
 
-  GG.TIDE_INTERVAL = 90;
-  GG.BOSS_TIMES = [180, 360, 540, 720];
+  GG.LEVEL_ORDER = ['span', 'undercroft'];
+  GG.levelFor = (id) => GG.LEVELS[id] || GG.LEVELS.span;
+
+  // Backwards-compatible aliases for the original single-level values.
+  GG.TIDES = GG.LEVELS.span.tides;
+  GG.TIDE_INTERVAL = GG.LEVELS.span.tideInterval;
+  GG.BOSS_TIMES = GG.LEVELS.span.bossTimes;
 
   GG.ACHIEVEMENTS = {
     first_shift: { id: 'first_shift', name: 'FIRST SHIFT', desc: 'Finish your first deployment, win or lose.', icon: '☾' },
     bridge_held: { id: 'bridge_held', name: 'BRIDGE HELD', desc: 'Defeat the Fogfather.', icon: '☀' },
+    tide_broken: { id: 'tide_broken', name: 'TIDE BROKEN', desc: 'Defeat the Undertow in the undercroft.', icon: '≈' },
+    double_shift: { id: 'double_shift', name: 'DOUBLE SHIFT', desc: 'Win both levels.', icon: '⛓' },
     century: { id: 'century', name: 'CENTURION', desc: 'Get 100 kills in a single run.', icon: '♜' },
     masterwork: { id: 'masterwork', name: 'MASTERWORK', desc: 'Master any weapon.', icon: '✦' },
     well_equipped: { id: 'well_equipped', name: 'WELL EQUIPPED', desc: 'Own 8 total armory upgrades.', icon: '⬢' },
@@ -446,7 +534,7 @@
     high_roller: { id: 'high_roller', name: 'HIGH ROLLER', desc: 'Score 50,000 points in one run.', icon: '★' }
   };
 
-  GG.ACHIEVEMENT_ORDER = ['first_shift', 'bridge_held', 'century', 'masterwork', 'well_equipped', 'nightmare_win', 'untouchable', 'high_roller'];
+  GG.ACHIEVEMENT_ORDER = ['first_shift', 'bridge_held', 'tide_broken', 'double_shift', 'century', 'masterwork', 'well_equipped', 'nightmare_win', 'untouchable', 'high_roller'];
 
   GG.TIPS = [
     'WASD / ARROWS to move. Hold LMB to aim manually; auto-fire handles the rest.',
@@ -490,3 +578,4 @@
     };
   };
 })();
+

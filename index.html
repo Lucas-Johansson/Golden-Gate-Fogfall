@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#050a0f" />
-  <meta name="description" content="Golden Gate: Fogfall — a 12-minute action roguelite on the Golden Gate Bridge. Runs offline in your browser." />
+  <meta name="description" content="Golden Gate: Fogfall — a two-level action roguelite on the Golden Gate Bridge. Runs offline in your browser." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23050a0f'/%3E%3Cpath d='M6 42h52M14 42V26m36 16V26M8 26h48M20 26v16m8-16v16m8-16v16m8-16v16' stroke='%23f6c76a' stroke-width='3' fill='none'/%3E%3Ccircle cx='32' cy='46' r='4' fill='%23ff6b3d'/%3E%3C/svg%3E" />
   <title>Golden Gate: Fogfall</title>
   <link rel="stylesheet" href="css/style.css" />
@@ -29,6 +29,7 @@
           </div>
 
           <div id="clock-panel">
+            <div id="level-chip" class="hud-kicker level-chip">LEVEL 1 · THE SPAN</div>
             <div id="tide-label" class="hud-kicker">TIDE I · THE APPROACH</div>
             <div id="clock">12:00</div>
             <div class="hud-sub" id="clock-sub">UNTIL FOGFALL</div>
@@ -92,6 +93,16 @@
       <div id="toasts" aria-live="polite"></div>
       <div id="tips" aria-live="polite"></div>
 
+      <!-- ========================= LEVEL INTRO ========================= -->
+      <div id="level-intro" class="level-intro hidden" aria-live="polite">
+        <div class="li-inner">
+          <div class="li-index"><span class="li-bar"></span><span id="li-num">LEVEL 1</span><span class="li-bar"></span></div>
+          <h2 id="li-name">THE SPAN</h2>
+          <p id="li-brief" class="li-brief">The fog came in with the tide.</p>
+          <div id="li-objective" class="li-objective">SURVIVE 12:00 · KILL THE FOGFATHER</div>
+        </div>
+      </div>
+
       <!-- ============================ TITLE ============================ -->
       <section class="screen active title-screen" id="screen-title">
         <div class="title-topline">
@@ -122,7 +133,7 @@
           </nav>
 
           <div class="title-meta">
-            <span>BUILD 1.0.0</span><span class="dot">·</span><span>OFFLINE READY</span><span class="dot">·</span><span>HEADPHONES RECOMMENDED</span>
+            <span>BUILD 1.1.0</span><span class="dot">·</span><span>OFFLINE READY</span><span class="dot">·</span><span>HEADPHONES RECOMMENDED</span>
           </div>
         </div>
 
@@ -154,6 +165,14 @@
           <div class="screen-heading"><span class="hud-kicker">RELIEF OPERATION</span><h2>CHOOSE YOUR WARDEN</h2></div>
           <div class="currency-pill"><span class="cur-icon">◈</span><span id="deploy-tokens">0</span></div>
         </header>
+
+        <div class="deploy-level-bar">
+          <div class="deploy-level-head">
+            <span class="hud-kicker">OPERATION</span>
+            <span class="deploy-level-note" id="level-note">LEVEL 2 UNLOCKS WHEN THE FOGFATHER FALLS</span>
+          </div>
+          <div id="level-select" class="level-select"></div>
+        </div>
 
         <div id="character-grid" class="character-grid"></div>
 
@@ -190,6 +209,7 @@
           <div class="manual-tabs" id="manual-tabs">
             <button class="tab active" data-manual="controls">CONTROLS</button>
             <button class="tab" data-manual="bestiary">BESTIARY</button>
+            <button class="tab" data-manual="levels">LEVELS</button>
             <button class="tab" data-manual="records">RECORDS</button>
           </div>
         </header>
@@ -201,7 +221,7 @@
         <header class="screen-head">
           <button class="back-btn" data-action="title">← BACK</button>
           <div class="screen-heading"><span class="hud-kicker">OPERATOR PREFERENCES</span><h2>SETTINGS</h2></div>
-          <div class="settings-version">BUILD 1.0.0</div>
+          <div class="settings-version">BUILD 1.1.0</div>
         </header>
 
         <div class="settings-grid">
@@ -272,6 +292,7 @@
           <div id="results-kicker" class="modal-kicker">SHIFT TERMINATED</div>
           <h2 id="results-title">THE FOG TAKES THE SPAN</h2>
           <p id="results-sub" class="results-sub">But the bridge remembers every shift.</p>
+          <div id="results-level" class="results-level">LEVEL 1 · THE SPAN</div>
           <div class="results-score">
             <span>FINAL SCORE</span>
             <strong id="results-score">0</strong>
@@ -291,6 +312,9 @@
             <div class="reward-breakdown" id="reward-breakdown">SCORE + KILLS + LEVEL</div>
           </div>
           <div id="results-achievements" class="results-achievements"></div>
+          <button class="btn primary next-level-btn hidden" id="next-level-btn" data-action="next-level">
+            DESCEND TO LEVEL 2 <span>→</span>
+          </button>
           <div class="modal-actions results-actions">
             <button class="btn primary" data-action="redeploy">REDEPLOY</button>
             <button class="btn ghost" data-action="open-armory">ARMORY</button>
@@ -311,3 +335,4 @@
   <script src="js/ui.js"></script>
 </body>
 </html>
+

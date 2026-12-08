@@ -22,6 +22,16 @@
     armoryTokens: $('#armory-tokens'),
     characterGrid: $('#character-grid'),
     difficultySelect: $('#difficulty-select'),
+    levelSelect: $('#level-select'),
+    levelNote: $('#level-note'),
+    levelChip: $('#level-chip'),
+    levelIntro: $('#level-intro'),
+    liNum: $('#li-num'),
+    liName: $('#li-name'),
+    liBrief: $('#li-brief'),
+    liObjective: $('#li-objective'),
+    resultsLevel: $('#results-level'),
+    nextLevelBtn: $('#next-level-btn'),
     launchBtn: $('#launch-btn'),
     launchDetail: $('#launch-detail'),
     armoryGrid: $('#armory-grid'),
@@ -92,6 +102,7 @@
   let mutedPrev = null;
   let muted = false;
   let resetTimer = null;
+  let introTimer = null;
   let lastHud = 0;
 
   const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
@@ -140,6 +151,7 @@
   function showTitle() {
     setMenuMode();
     clearToasts();
+    C.setScene('span');
     activateScreen('screen-title');
     refreshTitleData();
     refreshCurrency();
@@ -153,6 +165,7 @@
     if (!sv.characters.includes(G.selectedCharacter)) G.selectedCharacter = 'warden';
     if (!GG.DIFFICULTIES[G.selectedDifficulty]) G.selectedDifficulty = 'warden';
     if (G.selectedDifficulty === 'nightmare' && !sv.nightmareUnlocked) G.selectedDifficulty = 'warden';
+    if (!GG.LEVELS[G.selectedLevel] || !GG.logic.levelUnlocked(G.selectedLevel)) G.selectedLevel = 'span';
     activateScreen('screen-deploy');
     buildDeploy();
     refreshCurrency();
@@ -228,12 +241,20 @@
   // -----------------------------------------------------------------------
   // Deploy screen
   // -----------------------------------------------------------------------
-  const TUTORIAL_TIPS = [
-    { t: 1.0, s: 'MOVE WITH WASD · HOLD LMB TO AIM MANUALLY · AUTO-FIRE IS ON' },
-    { t: 8.0, s: 'SPACE DASHES THROUGH DAMAGE · E FIRES A BULLET-CLEARING PULSE' },
-    { t: 17.0, s: 'COLLECT SPARKS · LEVEL UP · TAKE ONE OF THREE UPGRADES' },
-    { t: 31.0, s: 'AT 3:00 THE GATEMAN ARRIVES. SURVIVE UNTIL 12:00.' }
-  ];
+  const TUTORIAL_TIPS = {
+    1: [
+      { t: 1.0, s: 'MOVE WITH WASD · HOLD LMB TO AIM MANUALLY · AUTO-FIRE IS ON' },
+      { t: 8.0, s: 'SPACE DASHES THROUGH DAMAGE · E FIRES A BULLET-CLEARING PULSE' },
+      { t: 17.0, s: 'COLLECT SPARKS · LEVEL UP · TAKE ONE OF THREE UPGRADES' },
+      { t: 31.0, s: 'AT 3:00 THE GATEMAN ARRIVES. SURVIVE UNTIL 12:00.' }
+    ],
+    2: [
+      { t: 1.0, s: 'THE UNDERCROFT IS FLOODED · EVERY LAMP IS A THREAT · KEEP MOVING' },
+      { t: 9.0, s: 'FLOODLIGHTS HASTEN EVERYTHING NEAR THEM · KILL THE LAMP FIRST' },
+      { t: 19.0, s: 'AT 2:00 THE PUMPWRIGHT WAKES. AT 8:00 THE UNDERTOW ARRIVES.' },
+      { t: 34.0, s: 'THE UNDERTOW DRAGS YOU IN · DASH OUTWARD, NOT ALONG THE PULL' }
+    ]
+  };
 
   function statBar(label, value, max, display, color) {
     const pct = clamp(value / max * 100, 4, 100);
@@ -272,9 +293,66 @@
     for (const cv of $$('canvas[data-portrait]', el.characterGrid)) {
       C.drawPortrait(cv, GG.CHARACTERS[cv.dataset.portrait]);
     }
+    buildLevelSelect();
     buildDifficulty();
     updateLaunch();
     refreshCurrency();
+  }
+
+  // -----------------------------------------------------------------------
+  // Level (operation) selector
+  // -----------------------------------------------------------------------
+  function levelStateLabel(id) {
+    const sv = C.save;
+    const lv = GG.LEVELS[id];
+    const wins = sv.levelWins[id] || 0;
+    const best = sv.levelBest[id] || 0;
+    if (!GG.logic.levelUnlocked(id)) {
+      return { state: 'LOCKED', sub: lv.unlockHint || 'CLEAR LEVEL 1', locked: true };
+    }
+    if (wins > 0) return { state: 'HELD ×' + wins, sub: fmt(best) + ' BEST', locked: false };
+    return { state: 'OPEN', sub: 'NO CLEAR', locked: false };
+  }
+
+  function buildLevelSelect() {
+    if (!el.levelSelect) return;
+    el.levelSelect.innerHTML = GG.LEVEL_ORDER.map(id => {
+      const lv = GG.LEVELS[id];
+      const st = levelStateLabel(id);
+      const active = G.selectedLevel === id;
+      const apex = lv.bosses.length;
+      return `<button class="level-card ${active ? 'active' : ''} ${st.locked ? 'locked' : ''}"
+        data-level="${id}" style="--lv-color:${lv.color}" aria-pressed="${active}">
+        <span class="lv-num">0${lv.index}</span>
+        <span class="lv-name">${lv.name}</span>
+        <span class="lv-state">${st.state}<b>${st.sub}</b></span>
+        <span class="lv-meta">${timeString(lv.length)} SHIFT · ${apex} APEX · SCRIP ×${lv.tokenMul.toFixed(1)}</span>
+      </button>`;
+    }).join('');
+    const selected = GG.LEVELS[G.selectedLevel];
+    if (el.levelNote) {
+      const locked = !GG.logic.levelUnlocked(G.selectedLevel);
+      el.levelNote.textContent = locked
+        ? 'CLEAR LEVEL 1 TO UNLOCK'
+        : selected.objective;
+      el.levelNote.classList.toggle('warn', locked);
+    }
+  }
+
+  function selectLevel(id) {
+    const lv = GG.LEVELS[id];
+    if (!lv) return;
+    if (!GG.logic.levelUnlocked(id)) {
+      toast('OPERATION LOCKED', 'Break the Fogfather on level 1 first.', 'danger');
+      GG.audio.play('error');
+      return;
+    }
+    G.selectedLevel = id;
+    C.save.level = id;
+    C.persist();
+    GG.audio.play('click');
+    buildLevelSelect();
+    updateLaunch();
   }
 
   function buildDifficulty() {
@@ -290,8 +368,13 @@
   function updateLaunch() {
     const c = GG.CHARACTERS[G.selectedCharacter];
     const d = GG.DIFFICULTIES[G.selectedDifficulty];
-    if (el.launchDetail) el.launchDetail.textContent = `${c.name} · ${d.label}`;
-    if (el.launchBtn) el.launchBtn.innerHTML = `DESCEND ONTO THE BRIDGE <span>→</span>`;
+    const lv = GG.LEVELS[G.selectedLevel] || GG.LEVELS.span;
+    if (el.launchDetail) el.launchDetail.textContent = `${c.name} · ${d.label} · ${lv.num} ${lv.name}`;
+    if (el.launchBtn) {
+      el.launchBtn.innerHTML = lv.id === 'span'
+        ? `DESCEND ONTO THE BRIDGE <span>→</span>`
+        : `DESCEND INTO THE UNDERCROFT <span>→</span>`;
+    }
   }
 
   function selectCharacter(id) {
@@ -434,8 +517,36 @@
     for (const b of $$('.tab', el.manualTabs)) b.classList.toggle('active', b.dataset.manual === tab);
     if (tab === 'controls') el.manualContent.innerHTML = manualControlsHTML();
     else if (tab === 'bestiary') el.manualContent.innerHTML = manualBestiaryHTML();
+    else if (tab === 'levels') el.manualContent.innerHTML = manualLevelsHTML();
     else el.manualContent.innerHTML = manualRecordsHTML();
     el.manualContent.scrollTop = 0;
+  }
+
+  function manualLevelsHTML() {
+    const sv = C.save;
+    return `
+      <div class="manual-section-title">AUTHORISED OPERATIONS</div>
+      <p class="manual-text" style="margin-bottom:16px">The span was never the whole bridge. Each operation is a self-contained shift with its own clock, tides, hostiles and apex roster. Clearing one carries nothing forward but your rig and your record — and it opens the next.</p>
+      ${GG.LEVEL_ORDER.map(id => {
+        const lv = GG.LEVELS[id];
+        const unlocked = GG.logic.levelUnlocked(id);
+        const wins = sv.levelWins[id] || 0;
+        const best = sv.levelBest[id] || 0;
+        return `<div class="level-sheet ${unlocked ? '' : 'locked'}" style="--lv-color:${lv.color}">
+          <div class="ls-index">0${lv.index}</div>
+          <div class="ls-body">
+            <h4>${lv.name}</h4>
+            <div class="ls-meta">${lv.num} · ${timeString(lv.length)} SHIFT · ${lv.bosses.length} APEX · ${lv.subtitle}</div>
+            <p>${lv.brief}</p>
+            <p style="margin-top:6px;color:var(--gold-dim)">OBJECTIVE — ${lv.objective.toUpperCase()}</p>
+          </div>
+          <div class="ls-state ${wins ? 'held' : ''}">
+            ${unlocked ? (wins ? 'HELD' : 'AVAILABLE') : 'LOCKED'}
+            <b>${wins ? fmt(best) : '—'}</b>
+            ${wins ? 'BEST SCORE' : unlocked ? 'NO CLEAR' : 'CLEAR LEVEL 1'}
+          </div>
+        </div>`;
+      }).join('')}`;
   }
 
   function manualControlsHTML() {
@@ -452,6 +563,7 @@
         <div>
           <h3 class="manual-section-title">THE NIGHT SHIFT</h3>
           <p class="manual-text">You have twelve minutes. The fog sends waves across the span, and every ninety seconds the tide changes. At <b>3:00</b>, <b>6:00</b>, and <b>9:00</b>, an apex creature will block your way. At <b>12:00</b>, the Fogfather arrives.</p>
+          <p class="manual-text">Break the Fogfather and the second operation opens beneath the deck: <b>LEVEL 2 — THE UNDERCROFT</b>, eight minutes, three new apex creatures, and a tide that pulls. See <b>LEVELS</b> in this manual.</p>
           <p class="manual-text">Kill creatures to release <b>sparks</b>. Sparks fill the neural-sync bar at the bottom of the screen. Each level gives you three upgrade cards — weapons, passives, or a field supply. You can carry <b>five weapons</b> and <b>five passives</b>.</p>
           <p class="manual-text">Weapons fire automatically when Auto-Fire is on. Hold LMB to take manual aim. Your reticle will turn red over the creature your build is currently targeting.</p>
         </div>
@@ -474,12 +586,16 @@
     const hostiles = GG.ENEMY_ORDER.map(id => {
       const d = GG.ENEMIES[id];
       const known = !!sv.codex[id];
-      return beastCard(id, d.name, 'HOSTILE', d.desc, d.color, known);
+      const sub = d.stage === 2 ? 'UNDERCROFT HOSTILE' : 'SPAN HOSTILE';
+      return beastCard(id, d.name, sub, d.desc, d.color, known);
     }).join('');
     const bosses = GG.BOSS_ORDER.map(id => {
       const d = GG.BOSSES[id];
       const known = !!sv.codex[id];
-      return beastCard(id, d.name, d.id === 'fogfather' ? 'FINAL APEX' : 'APEX SIGNATURE', d.desc, d.color, known);
+      const sub = d.stage === 2
+        ? (d.final ? 'FINAL APEX · UNDERCROFT' : 'APEX SIGNATURE · UNDERCROFT')
+        : (d.final ? 'FINAL APEX' : 'APEX SIGNATURE');
+      return beastCard(id, d.name, sub, d.desc, d.color, known);
     }).join('');
     return `
       <div class="manual-section-title">HOSTILES <span style="color:var(--dim);font-family:var(--mono);font-size:10px">${GG.ENEMY_ORDER.filter(id => sv.codex[id]).length} / ${GG.ENEMY_ORDER.length} CATALOGUED</span></div>
@@ -509,6 +625,15 @@
         <div class="rec-meta">BEST SCORE · ${d.label}</div>
       </div>`;
     }).join('');
+    const ops = GG.LEVEL_ORDER.map(id => {
+      const lv = GG.LEVELS[id];
+      const wins = sv.levelWins[id] || 0;
+      return `<div class="record-card" style="--record-color:${lv.color}">
+        <div class="rec-name">${lv.num} · ${lv.name}</div>
+        <div class="rec-score">${fmt(sv.levelBest[id] || 0)}</div>
+        <div class="rec-meta">BEST SCORE · ${wins > 0 ? 'HELD ×' + wins : 'NOT CLEARED'}</div>
+      </div>`;
+    }).join('');
     const achievements = GG.ACHIEVEMENT_ORDER.map(id => {
       const a = GG.ACHIEVEMENTS[id];
       const on = !!sv.achievements[id];
@@ -520,6 +645,8 @@
     return `
       <div class="manual-section-title">SERVICE RECORD</div>
       <div class="records-grid">${diffs}</div>
+      <div class="manual-section-title" style="margin-top:4px">OPERATIONS</div>
+      <div class="records-grid" style="grid-template-columns:repeat(2,1fr)">${ops}</div>
       <div class="manual-split" style="margin-bottom:22px">
         <div><h3 class="manual-section-title">TOTALS</h3>
           <ul class="manual-list">
@@ -824,8 +951,28 @@
     forceHUD();
     GG.audio.init();
     GG.audio.setIntensity(0.66);
-    tutorial = { run: G.run, index: 0 };
-    toast('TIDE I — THE APPROACH', 'Twelve minutes. Keep the span.', null, 3200);
+    const lv = G.run.levelData;
+    tutorial = { run: G.run, index: 0, tips: TUTORIAL_TIPS[lv.index] || TUTORIAL_TIPS[1] };
+    showLevelIntro(lv);
+  }
+
+  function showLevelIntro(lv) {
+    if (!el.levelIntro) return;
+    el.liNum.textContent = lv.num;
+    el.liName.textContent = lv.name;
+    el.liBrief.textContent = lv.brief;
+    el.liObjective.textContent = lv.objective.toUpperCase();
+    el.levelIntro.classList.remove('hidden');
+    el.levelIntro.classList.remove('show');
+    // restart the CSS animation on every deployment
+    void el.levelIntro.offsetWidth;
+    el.levelIntro.classList.add('show');
+    if (introTimer) clearTimeout(introTimer);
+    introTimer = setTimeout(() => {
+      if (!el.levelIntro) return;
+      el.levelIntro.classList.remove('show');
+      el.levelIntro.classList.add('hidden');
+    }, 2900);
   }
 
   function buildLoadout() {
@@ -868,25 +1015,30 @@
     el.characterTag.textContent = GG.CHARACTERS[run.char].role;
     el.reviveIndicator.classList.toggle('hidden', run.revives <= 0);
 
-    const remaining = Math.max(0, GG.RUN_LENGTH - run.time);
+    const lvl = run.levelData;
+    const remaining = Math.max(0, run.length - run.time);
     el.clock.textContent = timeString(Math.ceil(remaining));
     el.clock.classList.toggle('urgent', remaining < 60 || !!G.boss);
-    const tideIdx = clamp(Math.floor(run.time / GG.TIDE_INTERVAL), 0, GG.TIDES.length - 1);
+    if (el.levelChip) {
+      el.levelChip.textContent = lvl.num + ' · ' + lvl.name;
+      el.levelChip.classList.toggle('level-2', lvl.index > 1);
+    }
+    const tideIdx = clamp(Math.floor(run.time / run.tideInterval), 0, run.tides.length - 1);
     if (G.boss) el.tideLabel.textContent = 'APEX CONTACT · ' + G.boss.name;
-    else el.tideLabel.textContent = 'TIDE ' + ROMAN[tideIdx] + ' · ' + GG.TIDES[tideIdx].name;
-    el.clockSub.textContent = G.boss ? 'BOSS ENGAGED' : run.finalStarted ? 'FINAL WATCH' : 'UNTIL FOGFALL';
+    else el.tideLabel.textContent = 'TIDE ' + ROMAN[tideIdx] + ' · ' + run.tides[tideIdx].name;
+    el.clockSub.textContent = G.boss ? 'BOSS ENGAGED' : run.finalStarted ? 'FINAL WATCH' : lvl.clockSub;
 
     // Tide announcements
     if (run.lastTide === undefined) run.lastTide = tideIdx;
     else if (tideIdx > run.lastTide) {
       run.lastTide = tideIdx;
-      if (!G.boss) toast('TIDE ' + ROMAN[tideIdx] + ' — ' + GG.TIDES[tideIdx].name, GG.TIDES[tideIdx].line, null, 3000);
+      if (!G.boss) toast('TIDE ' + ROMAN[tideIdx] + ' — ' + run.tides[tideIdx].name, run.tides[tideIdx].line, null, 3000);
     }
     // Apex warnings, six seconds out
-    for (let bi = 0; bi < GG.BOSS_TIMES.length; bi++) {
-      if (!run.bossWarned[bi] && !G.boss && run.time >= GG.BOSS_TIMES[bi] - 6 && run.time < GG.BOSS_TIMES[bi]) {
+    for (let bi = 0; bi < run.bossTimes.length; bi++) {
+      if (!run.bossWarned[bi] && !G.boss && run.time >= run.bossTimes[bi] - 6 && run.time < run.bossTimes[bi]) {
         run.bossWarned[bi] = true;
-        toast('APEX APPROACHING', GG.BOSSES[GG.BOSS_ORDER[bi]].name + ' is coming. Clear some deck.', 'danger', 2600);
+        toast('APEX APPROACHING', GG.BOSSES[run.bossList[bi]].name + ' is coming. Clear some deck.', 'danger', 2600);
         GG.audio.play('spawn');
       }
     }
@@ -923,8 +1075,8 @@
     el.vignette.classList.toggle('low', hpPct < 30 && !p.dead);
 
     if (tutorial && tutorial.run === run && C.save.settings.hints) {
-      while (tutorial.index < TUTORIAL_TIPS.length && run.time >= TUTORIAL_TIPS[tutorial.index].t) {
-        showTip(TUTORIAL_TIPS[tutorial.index].s);
+      while (tutorial.index < tutorial.tips.length && run.time >= tutorial.tips[tutorial.index].t) {
+        showTip(tutorial.tips[tutorial.index].s);
         tutorial.index++;
       }
     }
@@ -954,13 +1106,26 @@
     hideScreens();
     activateScreen('screen-results');
 
-    el.resultsKicker.textContent = data.victory ? 'SPAN SECURED · RELIEF ARRIVING' : data.abandoned ? 'SHIFT ABANDONED' : 'SHIFT TERMINATED';
-    el.resultsTitle.textContent = data.victory ? 'THE BRIDGE HOLDS' : data.abandoned ? 'YOU LEFT THE SPAN' : 'THE FOG TAKES THE SPAN';
+    const lvl = GG.LEVELS[data.levelId] || GG.LEVELS.span;
+    const deep = lvl.index > 1;
+    el.resultsKicker.textContent = data.victory
+      ? (deep ? 'SUBLEVEL SECURED · PUMPS RUNNING CLEAN' : 'SPAN SECURED · RELIEF ARRIVING')
+      : data.abandoned ? 'SHIFT ABANDONED' : 'SHIFT TERMINATED';
+    el.resultsTitle.textContent = data.victory
+      ? (deep ? 'THE TIDE BREAKS' : 'THE BRIDGE HOLDS')
+      : data.abandoned ? 'YOU LEFT THE SPAN' : (deep ? 'THE WATER TAKES THE UNDERCROFT' : 'THE FOG TAKES THE SPAN');
     el.resultsSub.textContent = data.victory
-      ? 'The fog recedes. For now. The bridge remembers who stayed.'
+      ? (deep
+        ? 'The undercroft drains. Two spans, one shift. The fog has nothing left to send.'
+        : 'The fog recedes. For now. The bridge remembers who stayed.')
       : data.abandoned
         ? 'The fog noticed the quiet. It will be waiting at the next shift.'
-        : 'But the bridge remembers every shift. Come back with better steel.';
+        : (deep
+          ? 'The pumps keep running. Go back down with better steel.'
+          : 'But the bridge remembers every shift. Come back with better steel.');
+    if (el.resultsLevel) {
+      el.resultsLevel.textContent = `${lvl.num} · ${lvl.name} · ${GG.DIFFICULTIES[data.difficulty].name}`;
+    }
     el.resultsScore.textContent = fmt(data.score);
     el.resultsBest.classList.toggle('hidden', !data.newBest);
     el.resultTime.textContent = timeString(data.time);
@@ -975,7 +1140,20 @@
       const a = GG.ACHIEVEMENTS[id];
       return a ? `<div class="ach-toast"><span>${a.icon}</span>${a.name}</div>` : '';
     }).join('');
-    refreshTitleData();
+    const next = data.nextLevel ? GG.LEVELS[data.nextLevel] : null;
+    const justUnlocked = data.newlyUnlocked ? GG.LEVELS[data.newlyUnlocked] : null;
+    G.nextLevelId = next ? next.id : null;
+    if (el.nextLevelBtn) {
+      if (next) {
+        el.nextLevelBtn.classList.remove('hidden');
+        el.nextLevelBtn.innerHTML = `DESCEND TO ${next.num}: ${next.name} <span>→</span>`;
+      } else {
+        el.nextLevelBtn.classList.add('hidden');
+      }
+    }
+    if (justUnlocked) {
+      setTimeout(() => toast('LEVEL ' + justUnlocked.index + ' UNLOCKED', justUnlocked.name + ' — ' + justUnlocked.tagline, 'achievement', 4400), 900);
+    }    refreshTitleData();
   }
 
   // -----------------------------------------------------------------------
@@ -990,7 +1168,16 @@
     'resume': resumeGame,
     'restart': restartRun,
     'abandon': () => { hideScreens(); GG.logic.abandonRun(); },
-    'redeploy': openDeploy
+    'redeploy': openDeploy,
+    'next-level': () => {
+      const id = G.nextLevelId;
+      if (!id || !GG.LEVELS[id] || !GG.logic.levelUnlocked(id)) return;
+      G.selectedLevel = id;
+      C.save.level = id;
+      C.persist();
+      hideScreens();
+      GG.logic.startRun();
+    }
   };
 
   function bindActions() {
@@ -1022,6 +1209,13 @@
       if (!btn) return;
       selectDifficulty(btn.dataset.diff);
     });
+    if (el.levelSelect) {
+      el.levelSelect.addEventListener('click', e => {
+        const card = e.target.closest('.level-card');
+        if (!card) return;
+        selectLevel(card.dataset.level);
+      });
+    }
     el.launchBtn.addEventListener('click', launchRun);
 
     el.armoryGrid.addEventListener('click', e => {
@@ -1106,6 +1300,8 @@
   // Boot
   // -----------------------------------------------------------------------
   function boot() {
+    G.selectedLevel = GG.LEVELS[C.save.level] ? C.save.level : 'span';
+    if (!GG.logic.levelUnlocked(G.selectedLevel)) G.selectedLevel = 'span';
     bindInput();
     bindActions();
     refreshTitleData();
@@ -1127,6 +1323,7 @@
     toast, showTip, clearTips, clearToasts, onRunStart, openLevelUp, closeLevelUp,
     renderCards, hideHud, showResults, showBossBar: () => {},
     updateHUD, pauseGame, resumeGame, openLevelUp, forceHUD,
+    showLevelIntro, buildLevelSelect, selectLevel,
     syncSettingsUI, refreshTitleData, refreshCurrency
   };
 

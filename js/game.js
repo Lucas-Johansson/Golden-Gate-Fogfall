@@ -86,7 +86,11 @@
       achievements: {},
       codex: { mote: true },
       lastCharacter: 'warden',
-      lastDifficulty: 'warden'
+      lastDifficulty: 'warden',
+      level: 'span',
+      levels: ['span'],
+      levelBest: { span: 0, undercroft: 0 },
+      levelWins: { span: 0, undercroft: 0 }
     };
   }
 
@@ -108,6 +112,17 @@
       if (!GG.CHARACTERS[merged.lastCharacter] || !merged.characters.includes(merged.lastCharacter)) merged.lastCharacter = 'warden';
       if (!GG.DIFFICULTIES[merged.lastDifficulty]) merged.lastDifficulty = 'warden';
       merged.nightmareUnlocked = !!data.nightmareUnlocked || merged.wins > 0;
+      // Level progression. Existing saves that already beat the Fogfather keep
+      // their unlock, so nobody has to replay level 1 to see the undercroft.
+      merged.levels = (Array.isArray(data.levels) ? data.levels : [])
+        .filter(id => !!GG.LEVELS[id]);
+      if (!merged.levels.includes('span')) merged.levels.unshift('span');
+      if (!merged.levels.includes('undercroft') && (merged.wins > 0 || merged.nightmareUnlocked)) {
+        merged.levels.push('undercroft');
+      }
+      merged.level = GG.LEVELS[data.level] && merged.levels.includes(data.level) ? data.level : 'span';
+      merged.levelBest = { ...base.levelBest, ...(data.levelBest || {}) };
+      merged.levelWins = { ...base.levelWins, ...(data.levelWins || {}) };
       merged.tokens = Math.max(0, Number(merged.tokens) || 0);
       merged.runs = Math.max(0, Number(merged.runs) || 0);
       merged.wins = Math.max(0, Number(merged.wins) || 0);
@@ -178,6 +193,7 @@
     mouse: { x: W / 2, y: H / 2 - 100, down: false, inside: false },
     selectedCharacter: save.lastCharacter,
     selectedDifficulty: save.lastDifficulty,
+    selectedLevel: save.level || 'span',
     shake: 0,
     flash: 0,
     flashColor: '255,255,255',
@@ -251,9 +267,29 @@
   // -----------------------------------------------------------------------
   // Static bridge art
   // -----------------------------------------------------------------------
-  let bgCanvas = null;
-  const LAMPS = [];
-  const CARS = [];
+  // -----------------------------------------------------------------------
+  // Scenes (one static deck painting per level)
+  // -----------------------------------------------------------------------
+  const SCENES = {
+    span: { canvas: null, lamps: [], cars: [], lampColor: '#ffbd63', carColor: '#ff3b2f' },
+    undercroft: { canvas: null, lamps: [], cars: [], lampColor: '#ff7a52', carColor: '#ff2f24' }
+  };
+  let activeScene = 'span';
+  function scene() { return SCENES[activeScene] || SCENES.span; }
+  function ensureScene(key) {
+    const s = SCENES[key];
+    if (!s) return null;
+    if (!s.canvas) {
+      if (key === 'undercroft') buildUndercroftScene();
+      else buildSpanScene();
+    }
+    return s;
+  }
+  function setScene(key) {
+    activeScene = SCENES[key] ? key : 'span';
+    ensureScene(activeScene);
+    return activeScene;
+  }
 
   function drawTruss(g, x, y, w, h, alpha) {
     g.save();
@@ -275,7 +311,8 @@
     g.restore();
   }
 
-  function buildBackground() {
+  function buildSpanScene() {
+    const sceneRef = SCENES.span;
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     const g = c.getContext('2d');
@@ -506,7 +543,7 @@
         lg.addColorStop(1, 'rgba(255,180,80,0)');
         g.fillStyle = lg;
         g.beginPath(); g.ellipse(x, y + (y < 400 ? 78 : -78), 145, 110, 0, 0, TAU); g.fill();
-        LAMPS.push({ x, y: y + (y < 400 ? 22 : -22), phase: rand(0, TAU) });
+        sceneRef.lamps.push({ x, y: y + (y < 400 ? 22 : -22), phase: rand(0, TAU) });
       }
     }
 
@@ -521,8 +558,8 @@
     // Abandoned vehicles
     drawWreck(g, 338, 286, 0.05, '#c97a35');
     drawWreck(g, 1242, 596, Math.PI + 0.08, '#346b70');
-    CARS.push({ x: 338, y: 286, angle: 0.05, phase: 0.3 });
-    CARS.push({ x: 1242, y: 596, angle: Math.PI + 0.08, phase: 2.2 });
+    sceneRef.cars.push({ x: 338, y: 286, angle: 0.05, phase: 0.3 });
+    sceneRef.cars.push({ x: 1242, y: 596, angle: Math.PI + 0.08, phase: 2.2 });
     drawMaintenanceTruck(g, 1082, 300, -0.08);
     drawBarricade(g, 236, 660, 0.02);
     drawBarricade(g, 1338, 246, Math.PI + 0.03);
@@ -544,7 +581,498 @@
     g.fillRect(0, 158, W, 2);
     g.restore();
 
-    bgCanvas = c;
+    sceneRef.canvas = c;
+  }
+
+  // -----------------------------------------------------------------------
+  // Level 2 scene — THE UNDERCROFT
+  // Same deck geometry as the span (so the play space never changes), but
+  // rebuilt as a flooded maintenance level: concrete soffit overhead, steel
+  // plating underfoot, red emergency lamps, pipes, pumps and black water.
+  // -----------------------------------------------------------------------
+  function buildUndercroftScene() {
+    const sc = SCENES.undercroft;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const rnd = GG.mulberry32(0x0FFD00);
+
+    // ---- the dark above: underside of the roadway ----
+    let grd = g.createLinearGradient(0, 0, 0, 152);
+    grd.addColorStop(0, '#040708');
+    grd.addColorStop(0.62, '#060c0d');
+    grd.addColorStop(1, '#0a1415');
+    g.fillStyle = grd; g.fillRect(0, 0, W, 152);
+
+    // concrete slab
+    g.fillStyle = '#0a1012';
+    g.fillRect(0, 0, W, 76);
+    for (let x = 26; x < W; x += 96) {
+      g.fillStyle = 'rgba(0,0,0,.5)';
+      g.fillRect(x, 0, 15, 76);
+      g.fillStyle = 'rgba(130,160,150,.045)';
+      g.fillRect(x + 15, 0, 2, 76);
+    }
+    // damp staining on the soffit
+    for (let i = 0; i < 46; i++) {
+      const x = rnd() * W, y = 70 + rnd() * 46;
+      g.fillStyle = `rgba(${rnd() > 0.5 ? '96,126,116' : '0,0,0'},${0.02 + rnd() * 0.05})`;
+      g.beginPath(); g.ellipse(x, y, 16 + rnd() * 96, 3 + rnd() * 13, 0, 0, TAU); g.fill();
+    }
+    // emergency glow bleeding off the ceiling
+    for (const x of [240, 800, 1360]) {
+      const rg = g.createRadialGradient(x, 68, 0, x, 68, 320);
+      rg.addColorStop(0, 'rgba(255,84,58,.13)');
+      rg.addColorStop(0.6, 'rgba(255,84,58,.035)');
+      rg.addColorStop(1, 'rgba(255,84,58,0)');
+      g.fillStyle = rg; g.fillRect(x - 320, 0, 640, 300);
+    }
+
+    // support columns holding the roadway up
+    for (const x of [186, 524, 1076, 1414]) {
+      g.fillStyle = '#0f1718';
+      g.fillRect(x - 17, 52, 34, 112);
+      g.fillStyle = 'rgba(0,0,0,.55)';
+      g.fillRect(x - 17, 52, 9, 112);
+      g.fillStyle = 'rgba(150,180,168,.07)';
+      g.fillRect(x + 11, 52, 3, 112);
+      g.fillStyle = '#1a2422';
+      g.fillRect(x - 23, 146, 46, 12);
+      g.fillStyle = 'rgba(0,0,0,.45)';
+      g.fillRect(x - 23, 156, 46, 4);
+      for (let yy = 60; yy < 150; yy += 22) {
+        g.fillStyle = 'rgba(170,196,184,.08)';
+        g.beginPath(); g.arc(x + 8, yy, 1.8, 0, TAU); g.fill();
+      }
+    }
+
+    // ---- black water below the deck ----
+    grd = g.createLinearGradient(0, 752, 0, H);
+    grd.addColorStop(0, '#07191b');
+    grd.addColorStop(0.45, '#041113');
+    grd.addColorStop(1, '#010507');
+    g.fillStyle = grd; g.fillRect(0, 752, W, H - 752);
+    for (let i = 0; i < 120; i++) {
+      const y = 762 + rnd() * 130;
+      const x = rnd() * W;
+      const len = 6 + rnd() * 54;
+      g.strokeStyle = `rgba(${rnd() > 0.72 ? '255,120,90' : '110,210,196'},${0.012 + rnd() * 0.045})`;
+      g.lineWidth = 1;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + len, y); g.stroke();
+    }
+
+    // ---- the deck itself ----
+    const deck = g.createLinearGradient(0, 152, 0, 750);
+    deck.addColorStop(0, '#121a1b');
+    deck.addColorStop(0.16, '#182324');
+    deck.addColorStop(0.5, '#101718');
+    deck.addColorStop(0.84, '#161f20');
+    deck.addColorStop(1, '#090e0f');
+    g.fillStyle = deck; g.fillRect(0, 152, W, 598);
+
+    // steel plate seams
+    g.save();
+    for (let y = 152; y < 750; y += 74) {
+      g.strokeStyle = 'rgba(0,0,0,.42)'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
+      g.strokeStyle = 'rgba(160,190,178,.035)'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(0, y + 3); g.lineTo(W, y + 3); g.stroke();
+    }
+    for (let x = 64; x < W; x += 148) {
+      g.strokeStyle = 'rgba(0,0,0,.3)'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(x, 152); g.lineTo(x, 750); g.stroke();
+      g.fillStyle = 'rgba(176,204,192,.055)';
+      for (let y = 176; y < 750; y += 74) {
+        g.beginPath(); g.arc(x + 13, y, 2, 0, TAU); g.fill();
+        g.beginPath(); g.arc(x + 13, y + 37, 2, 0, TAU); g.fill();
+      }
+    }
+    g.restore();
+
+    // walkway shoulders
+    g.fillStyle = '#1b2425';
+    g.fillRect(0, 152, W, 60);
+    g.fillRect(0, 690, W, 60);
+    g.fillStyle = 'rgba(0,0,0,.22)';
+    g.fillRect(0, 152, W, 9);
+    g.fillRect(0, 743, W, 7);
+
+    // hazard paint along both edges
+    g.save();
+    g.globalAlpha = 0.3;
+    for (let x = -20; x < W; x += 62) {
+      g.fillStyle = '#e0aa3a';
+      g.beginPath();
+      g.moveTo(x, 212); g.lineTo(x + 30, 212); g.lineTo(x + 14, 222); g.lineTo(x - 16, 222);
+      g.closePath(); g.fill();
+      g.fillStyle = '#0a0f10';
+      g.beginPath();
+      g.moveTo(x + 30, 212); g.lineTo(x + 60, 212); g.lineTo(x + 44, 222); g.lineTo(x + 14, 222);
+      g.closePath(); g.fill();
+      g.fillStyle = '#e0aa3a';
+      g.beginPath();
+      g.moveTo(x, 680); g.lineTo(x + 30, 680); g.lineTo(x + 14, 670); g.lineTo(x - 16, 670);
+      g.closePath(); g.fill();
+      g.fillStyle = '#0a0f10';
+      g.beginPath();
+      g.moveTo(x + 30, 680); g.lineTo(x + 60, 680); g.lineTo(x + 44, 670); g.lineTo(x + 14, 670);
+      g.closePath(); g.fill();
+    }
+    g.restore();
+
+    // centre line markings, mostly washed away
+    g.save();
+    for (const y of [330, 449, 568]) {
+      for (let x = -20; x < W; x += 118) {
+        if (rnd() < 0.22) continue;
+        g.fillStyle = `rgba(228,200,140,${0.1 + rnd() * 0.16})`;
+        g.fillRect(x, y, 50, 3);
+      }
+    }
+    g.restore();
+
+    // wet film + standing water
+    for (let i = 0; i < 14; i++) {
+      const x = rnd() * W;
+      const y = 230 + rnd() * 470;
+      const rx = 70 + rnd() * 210;
+      const ry = 14 + rnd() * 46;
+      const wg = g.createRadialGradient(x, y, 0, x, y, rx);
+      wg.addColorStop(0, 'rgba(76,160,152,.075)');
+      wg.addColorStop(0.65, 'rgba(30,80,80,.045)');
+      wg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.save(); g.translate(x, y); g.scale(1, ry / rx);
+      g.fillStyle = wg; g.beginPath(); g.arc(0, 0, rx, 0, TAU); g.fill();
+      g.restore();
+      g.strokeStyle = 'rgba(255,180,120,.05)';
+      g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, TAU); g.stroke();
+    }
+
+    // long red lamp reflections in the wet steel
+    for (const x of [200, 470, 740, 1010, 1280, 1500]) {
+      const rg = g.createLinearGradient(0, 604, 0, 700);
+      rg.addColorStop(0, 'rgba(255,120,80,.11)');
+      rg.addColorStop(0.45, 'rgba(255,110,70,.035)');
+      rg.addColorStop(1, 'rgba(255,110,70,0)');
+      g.fillStyle = rg;
+      g.fillRect(x - 3, 604, 6, 96);
+      g.fillRect(x - 1, 604, 2, 130);
+    }
+
+    // a huge flooded sump in the middle of the deck
+    (function sump(cx, cy) {
+      g.save();
+      g.translate(cx, cy);
+      const sg = g.createRadialGradient(0, 0, 4, 0, 0, 110);
+      sg.addColorStop(0, 'rgba(2,8,9,1)');
+      sg.addColorStop(0.72, 'rgba(6,20,21,1)');
+      sg.addColorStop(1, 'rgba(16,34,34,1)');
+      g.fillStyle = sg;
+      g.beginPath(); g.ellipse(0, 0, 110, 44, 0, 0, TAU); g.fill();
+      g.strokeStyle = 'rgba(120,200,186,.22)'; g.lineWidth = 2;
+      g.beginPath(); g.ellipse(0, 0, 110, 44, 0, 0, TAU); g.stroke();
+      g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 4;
+      for (let i = -4; i <= 4; i++) {
+        g.beginPath(); g.moveTo(i * 22, -40); g.lineTo(i * 22, 40); g.stroke();
+      }
+      g.strokeStyle = 'rgba(150,210,196,.1)'; g.lineWidth = 1;
+      for (let i = -4; i <= 4; i++) {
+        g.beginPath(); g.moveTo(i * 22 + 2, -40); g.lineTo(i * 22 + 2, 40); g.stroke();
+      }
+      g.fillStyle = 'rgba(90,190,176,.14)';
+      g.beginPath(); g.ellipse(0, 0, 96, 34, 0, 0, TAU); g.fill();
+      g.restore();
+    })(800, 452);
+
+    // ---- rusted steel railing (same geometry as the span) ----
+    function railingSteel(y) {
+      g.fillStyle = '#131b1c';
+      g.fillRect(0, y + 7, W, 11);
+      g.fillStyle = 'rgba(0,0,0,.38)';
+      g.fillRect(0, y + 18, W, 8);
+      for (let x = 42; x < W; x += 86) {
+        g.fillStyle = '#394744';
+        g.fillRect(x, y - 4, 7, 28);
+        g.fillStyle = '#8b9a90';
+        g.fillRect(x, y - 4, 7, 3);
+        g.fillStyle = 'rgba(224,170,58,.5)';
+        g.fillRect(x + 7, y + 3, 11, 4);
+        g.fillStyle = 'rgba(0,0,0,.42)';
+        g.fillRect(x + 11, y + 3, 4, 4);
+      }
+      g.strokeStyle = 'rgba(150,178,164,.48)'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(0, y + 2); g.lineTo(W, y + 2); g.stroke();
+      g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(0, y + 9); g.lineTo(W, y + 9); g.stroke();
+    }
+    railingSteel(122);
+    railingSteel(756);
+
+    // ---- pipe runs ----
+    function pipeRun(y, thick) {
+      g.save();
+      g.fillStyle = 'rgba(0,0,0,.45)';
+      g.fillRect(0, y + thick - 2, W, 7);
+      const pg = g.createLinearGradient(0, y, 0, y + thick);
+      pg.addColorStop(0, '#2a3937');
+      pg.addColorStop(0.45, '#4d635e');
+      pg.addColorStop(1, '#16211f');
+      g.fillStyle = pg;
+      g.fillRect(0, y, W, thick);
+      g.fillStyle = 'rgba(200,220,205,.07)';
+      g.fillRect(0, y + 2, W, 2);
+      for (let x = 70; x < W; x += 214) {
+        g.fillStyle = '#141d1c';
+        g.fillRect(x, y - 5, 13, thick + 9);
+        g.fillStyle = 'rgba(210,178,110,.22)';
+        g.fillRect(x + 2, y - 4, 9, 2);
+      }
+      g.restore();
+    }
+    pipeRun(158, 15);
+    pipeRun(724, 21);
+
+    // valve wheel on the lower pipe
+    g.save();
+    g.translate(1002, 735);
+    g.strokeStyle = 'rgba(190,120,70,.55)'; g.lineWidth = 3;
+    g.beginPath(); g.arc(0, 0, 20, 0, TAU); g.stroke();
+    g.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      const a = i / 3 * Math.PI;
+      g.beginPath(); g.moveTo(Math.cos(a) * 19, Math.sin(a) * 19); g.lineTo(-Math.cos(a) * 19, -Math.sin(a) * 19); g.stroke();
+    }
+    g.fillStyle = '#2a2019';
+    g.beginPath(); g.arc(0, 0, 5, 0, TAU); g.fill();
+    g.restore();
+
+    // hanging chain + hook
+    (function chain(x, top, len) {
+      g.save();
+      g.strokeStyle = 'rgba(120,132,124,.5)'; g.lineWidth = 2;
+      for (let y = top; y < top + len; y += 9) {
+        g.beginPath(); g.ellipse(x + (y % 18 ? 1.6 : -1.6), y, 2.6, 4.4, 0, 0, TAU); g.stroke();
+      }
+      g.strokeStyle = 'rgba(160,150,130,.55)'; g.lineWidth = 3;
+      g.beginPath(); g.arc(x, top + len + 7, 7, 0.4, Math.PI * 1.2); g.stroke();
+      g.restore();
+    })(648, 74, 150);
+
+    // ---- caged work lamps (these also feed the in-game lamp glow) ----
+    function cagedLamp(x, y, dir) {
+      g.save();
+      g.strokeStyle = '#2b3331'; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(x, y - dir * 26); g.lineTo(x, y - dir * 4); g.stroke();
+      g.fillStyle = 'rgba(0,0,0,.55)';
+      g.fillRect(x - 12, y - 7, 24, 19);
+      const glowGrad = g.createRadialGradient(x, y + 2, 0, x, y + 2, 9);
+      glowGrad.addColorStop(0, 'rgba(255,214,160,.95)');
+      glowGrad.addColorStop(1, 'rgba(255,150,80,.1)');
+      g.fillStyle = glowGrad;
+      g.beginPath(); g.arc(x, y + 2, 9, 0, TAU); g.fill();
+      g.strokeStyle = 'rgba(122,134,122,.75)'; g.lineWidth = 1.3;
+      g.strokeRect(x - 12, y - 7, 24, 19);
+      for (let i = -9; i <= 9; i += 4.5) {
+        g.beginPath(); g.moveTo(x + i, y - 7); g.lineTo(x + i, y + 12); g.stroke();
+      }
+      g.restore();
+      const lg = g.createRadialGradient(x, y + 2, 0, x, y + 2, 175);
+      lg.addColorStop(0, 'rgba(255,170,96,.16)');
+      lg.addColorStop(0.45, 'rgba(255,140,80,.05)');
+      lg.addColorStop(1, 'rgba(255,140,80,0)');
+      g.fillStyle = lg;
+      g.beginPath(); g.ellipse(x, y + dir * 46, 165, 128, 0, 0, TAU); g.fill();
+      sc.lamps.push({ x, y: y + 2, phase: rand(0, TAU) });
+    }
+    for (const x of [200, 520, 840, 1160, 1480]) cagedLamp(x, 190, 1);
+    for (const x of [360, 680, 1000, 1320]) cagedLamp(x, 702, -1);
+
+    // ---- machinery ----
+    // pump housing, left
+    (function pump(cx, cy) {
+      g.save();
+      g.translate(cx, cy);
+      g.rotate(-0.06);
+      g.fillStyle = 'rgba(0,0,0,.5)';
+      g.beginPath(); g.ellipse(0, 44, 96, 24, 0, 0, TAU); g.fill();
+      g.fillStyle = '#1a2320';
+      g.beginPath(); g.roundRect(-70, -34, 140, 78, 10); g.fill();
+      const body = g.createLinearGradient(0, -34, 0, 44);
+      body.addColorStop(0, '#4a5a48');
+      body.addColorStop(0.35, '#38483c');
+      body.addColorStop(1, '#18221d');
+      g.fillStyle = body;
+      g.beginPath(); g.roundRect(-62, -40, 124, 76, 27); g.fill();
+      g.strokeStyle = 'rgba(180,196,160,.28)'; g.lineWidth = 2;
+      g.beginPath(); g.roundRect(-62, -40, 124, 76, 27); g.stroke();
+      g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 3;
+      for (const yy of [-18, 0, 18]) {
+        g.beginPath(); g.moveTo(-56, yy); g.lineTo(56, yy); g.stroke();
+      }
+      // gauge
+      g.fillStyle = '#0c1412';
+      g.beginPath(); g.arc(0, -48, 17, 0, TAU); g.fill();
+      g.strokeStyle = 'rgba(224,176,74,.75)'; g.lineWidth = 2;
+      g.beginPath(); g.arc(0, -48, 17, 0, TAU); g.stroke();
+      g.strokeStyle = '#e0b04a'; g.lineWidth = 1.6;
+      g.beginPath(); g.moveTo(0, -48); g.lineTo(-8, -56); g.stroke();
+      g.fillStyle = 'rgba(255,120,80,.5)';
+      g.beginPath(); g.arc(34, -34, 3, 0, TAU); g.fill();
+      // exhaust pipes
+      g.strokeStyle = '#2e3a34'; g.lineWidth = 9;
+      g.beginPath(); g.moveTo(-50, 36); g.lineTo(-50, 66); g.stroke();
+      g.beginPath(); g.moveTo(50, 36); g.lineTo(50, 62); g.stroke();
+      g.restore();
+    })(252, 618);
+
+    // turbine hatch, right of centre
+    (function turbine(cx, cy) {
+      g.save();
+      g.translate(cx, cy);
+      g.scale(1, 0.52);
+      g.fillStyle = '#0b1416';
+      g.beginPath(); g.arc(0, 0, 108, 0, TAU); g.fill();
+      g.strokeStyle = 'rgba(210,150,80,.32)'; g.lineWidth = 5;
+      g.beginPath(); g.arc(0, 0, 106, 0, TAU); g.stroke();
+      g.strokeStyle = 'rgba(120,160,150,.22)'; g.lineWidth = 2;
+      g.beginPath(); g.arc(0, 0, 88, 0, TAU); g.stroke();
+      for (let i = 0; i < 9; i++) {
+        const a = i / 9 * TAU;
+        g.save(); g.rotate(a);
+        g.fillStyle = 'rgba(46,62,58,.9)';
+        g.beginPath();
+        g.moveTo(20, -13); g.lineTo(86, -25); g.lineTo(86, 20); g.lineTo(22, 13);
+        g.closePath(); g.fill();
+        g.strokeStyle = 'rgba(150,180,168,.14)'; g.lineWidth = 1.5;
+        g.stroke();
+        g.restore();
+      }
+      g.fillStyle = '#1d2724';
+      g.beginPath(); g.arc(0, 0, 24, 0, TAU); g.fill();
+      g.strokeStyle = 'rgba(224,176,74,.4)'; g.lineWidth = 3;
+      g.beginPath(); g.arc(0, 0, 24, 0, TAU); g.stroke();
+      g.fillStyle = 'rgba(90,200,180,.12)';
+      g.beginPath(); g.arc(0, 0, 96, 0, TAU); g.fill();
+      g.restore();
+    })(1188, 512);
+
+    // electrical cabinet, upper right
+    (function cabinet(cx, cy) {
+      g.save();
+      g.translate(cx, cy);
+      g.fillStyle = 'rgba(0,0,0,.45)';
+      g.beginPath(); g.ellipse(0, 36, 44, 12, 0, 0, TAU); g.fill();
+      g.fillStyle = '#202a27';
+      g.beginPath(); g.roundRect(-38, -40, 76, 76, 4); g.fill();
+      g.strokeStyle = 'rgba(160,180,168,.3)'; g.lineWidth = 2;
+      g.strokeRect(-38, -40, 76, 76);
+      g.fillStyle = 'rgba(224,176,74,.55)';
+      g.fillRect(-38, -14, 76, 8);
+      g.fillStyle = 'rgba(10,14,13,.6)';
+      for (let i = -34; i < 34; i += 11) g.fillRect(i, -13, 5, 6);
+      g.fillStyle = '#0c1412';
+      g.beginPath(); g.roundRect(-26, -32, 52, 14, 2); g.fill();
+      g.fillStyle = 'rgba(255,90,70,.75)';
+      g.beginPath(); g.arc(-16, -25, 2.4, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(120,230,200,.5)';
+      g.beginPath(); g.arc(-4, -25, 2.4, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(255,196,120,.35)';
+      g.beginPath(); g.arc(8, -25, 2.4, 0, TAU); g.fill();
+      g.restore();
+    })(1320, 302);
+
+    // salvaged drums, lower right
+    for (const [x, y, s, col] of [[1046, 668, 1, '#3d4a3c'], [1098, 678, 0.86, '#4a3a2a'], [1146, 664, 0.94, '#2f4441']]) {
+      g.save();
+      g.translate(x, y);
+      g.scale(s, s);
+      g.fillStyle = 'rgba(0,0,0,.45)';
+      g.beginPath(); g.ellipse(0, 18, 25, 8, 0, 0, TAU); g.fill();
+      g.fillStyle = col;
+      g.beginPath(); g.roundRect(-20, -22, 40, 40, 5); g.fill();
+      g.strokeStyle = 'rgba(200,210,190,.16)'; g.lineWidth = 1.5;
+      g.beginPath(); g.roundRect(-20, -22, 40, 40, 5); g.stroke();
+      g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(-20, -6); g.lineTo(20, -6); g.stroke();
+      g.beginPath(); g.moveTo(-20, 8); g.lineTo(20, 8); g.stroke();
+      g.fillStyle = 'rgba(224,176,74,.28)';
+      g.beginPath(); g.arc(0, -14, 6, 0, TAU); g.fill();
+      g.restore();
+    }
+
+    // wrecked maintenance cart, upper left
+    (function cart(cx, cy) {
+      g.save();
+      g.translate(cx, cy);
+      g.rotate(0.12);
+      g.fillStyle = 'rgba(0,0,0,.45)';
+      g.beginPath(); g.ellipse(0, 14, 46, 14, 0, 0, TAU); g.fill();
+      g.fillStyle = '#26302c';
+      g.beginPath(); g.roundRect(-42, -16, 84, 32, 4); g.fill();
+      g.strokeStyle = 'rgba(180,150,90,.3)'; g.lineWidth = 1.5;
+      g.strokeRect(-42, -16, 84, 32);
+      g.fillStyle = 'rgba(224,176,74,.3)';
+      g.fillRect(-42, 4, 84, 4);
+      g.fillStyle = '#0d1413';
+      for (const wx of [-26, 26]) {
+        g.beginPath(); g.roundRect(wx - 9, 12, 18, 7, 3); g.fill();
+      }
+      g.restore();
+    })(1010, 258);
+
+    // deep crack running across the deck
+    g.save();
+    g.strokeStyle = 'rgba(0,0,0,.55)';
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(360, 214);
+    g.lineTo(430, 300); g.lineTo(398, 372); g.lineTo(486, 470);
+    g.lineTo(452, 560); g.lineTo(540, 660); g.lineTo(512, 748);
+    g.stroke();
+    g.strokeStyle = 'rgba(120,220,200,.16)';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(362, 216); g.lineTo(432, 302); g.lineTo(400, 374); g.lineTo(488, 472);
+    g.lineTo(454, 562); g.lineTo(542, 662); g.lineTo(514, 748);
+    g.stroke();
+    g.restore();
+
+    // stencilled deck name
+    g.save();
+    g.font = '700 58px "Avenir Next Condensed", "Futura", sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(140,220,205,.05)';
+    g.fillText('U N D E R C R O F T', 800, 660);
+    g.restore();
+
+    // edge structure
+    g.fillStyle = '#121817';
+    g.fillRect(0, 152, 38, 598);
+    g.fillRect(W - 38, 152, 38, 598);
+    drawTruss(g, 2, 160, 36, 580, 0.16);
+    drawTruss(g, W - 38, 160, 36, 580, 0.16);
+
+    // ceiling seam
+    g.save();
+    g.fillStyle = 'rgba(0,0,0,.35)';
+    g.fillRect(0, 152, W, 7);
+    g.fillStyle = 'rgba(224,176,74,.16)';
+    g.fillRect(0, 159, W, 2);
+    g.restore();
+
+    // scattered debris
+    const dr = GG.mulberry32(0xBEEF1);
+    for (let i = 0; i < 42; i++) {
+      const x = 120 + dr() * 1360;
+      const y = 235 + dr() * 430;
+      g.save();
+      g.translate(x, y); g.rotate(dr() * TAU);
+      g.fillStyle = `rgba(${dr() > 0.7 ? '190,170,130' : '18,24,23'},${0.14 + dr() * 0.18})`;
+      g.fillRect(0, 0, 3 + dr() * 10, 1 + dr() * 3);
+      g.restore();
+    }
+
+    sc.canvas = c;
   }
 
   function drawFarTower(g, x, y, w, h, alpha) {
@@ -766,10 +1294,12 @@
   }
 
   function currentPalette() {
-    if (G.mode === 'menu' || !G.run) return GG.TIDES[0];
-    let idx = clamp(Math.floor(G.run.time / GG.TIDE_INTERVAL), 0, GG.TIDES.length - 1);
-    if (G.boss) idx = clamp(idx, 2, GG.TIDES.length - 1);
-    return GG.TIDES[idx];
+    const level = (G.run && G.run.levelData) || GG.LEVELS[activeScene] || GG.LEVELS.span;
+    const tides = level.tides;
+    if (G.mode === 'menu' || !G.run) return tides[0];
+    let idx = clamp(Math.floor(G.run.time / level.tideInterval), 0, tides.length - 1);
+    if (G.boss) idx = clamp(idx, 2, tides.length - 1);
+    return tides[idx];
   }
 
   function drawWeather(time, intensity, menu) {
@@ -818,15 +1348,16 @@
     }
 
     // Lamp pulses
+    const sc = scene();
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    for (const l of LAMPS) {
+    for (const l of sc.lamps) {
       const pulse = 0.5 + 0.5 * Math.sin(time * 1.7 + l.phase);
-      glow(l.x, l.y, 130, '#ffbd63', 0.035 + pulse * 0.025, true);
+      glow(l.x, l.y, 130, sc.lampColor, 0.035 + pulse * 0.025, true);
     }
-    for (const c of CARS) {
+    for (const c of sc.cars) {
       const blink = Math.sin(time * 2.1 + c.phase) > 0.55 ? 0.7 : 0.06;
-      glow(c.x + Math.cos(c.angle) * 44, c.y + Math.sin(c.angle) * 44, 22, '#ff3b2f', blink * 0.2, true);
+      glow(c.x + Math.cos(c.angle) * 44, c.y + Math.sin(c.angle) * 44, 22, sc.carColor, blink * 0.2, true);
     }
     ctx.restore();
 
@@ -925,7 +1456,7 @@
   }
 
   // Build static references now
-  buildBackground();
+  ensureScene('span');
   initWeather();
 
   // Expose helpers used by later parts
@@ -934,11 +1465,17 @@
     angleTo, pad, fmt, timeString, easeOut, rgba, mixHex, segmentCircle,
     pointLineDistance, drawPortrait, drawWeather, updateWeather, currentPalette,
     glow, glowSprite, stage, canvas, ctx, fitStage, pointerToWorld,
-    resetTransform, DPR, defaultSave,
+    resetTransform, DPR, defaultSave, setScene, ensureScene, SCENES,
     get save() { return save; },
     set save(v) { save = v; GG.save = v; },
-    persist, LAMPS, CARS,
-    get bgCanvas() { return bgCanvas; },
+    persist,
+    get LAMPS() { return scene().lamps; },
+    get CARS() { return scene().cars; },
+    get sceneKey() { return activeScene; },
+    get bgCanvas() {
+      const s = scene();
+      return s.canvas || (ensureScene(activeScene) && s.canvas);
+    },
     get stageScale() { return stageScale; }
   };
 })();

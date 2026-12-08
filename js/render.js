@@ -470,6 +470,9 @@
       case 'hound': drawHound(e, t, angle); break;
       case 'wraith': drawWraith(e, t, angle); break;
       case 'bloater': drawBloater(e, t, angle); break;
+      case 'tidewretch': drawTidewretch(e, t, angle); break;
+      case 'sparkjaw': drawSparkjaw(e, t, angle); break;
+      case 'floodlight': drawFloodlight(e, t, angle); break;
       default: drawMote(e, t, angle);
     }
 
@@ -760,6 +763,149 @@
     ctx.restore();
   }
 
+  // --- Level 2 hostiles ---------------------------------------------------
+  function drawTidewretch(e, t) {
+    const r = e.r;
+    ctx.save();
+    ctx.rotate(e.angle + Math.PI / 2);
+    // water running off the body
+    ctx.strokeStyle = 'rgba(127,216,199,.3)';
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 4; i++) {
+      const sx = -r * 0.7 + i * r * 0.45;
+      const len = r * (0.9 + Math.sin(t * 3 + i + e.seed) * 0.35);
+      ctx.beginPath();
+      ctx.moveTo(sx, r * 0.5);
+      ctx.quadraticCurveTo(sx + Math.sin(t * 2 + i) * 4, r * 0.9, sx, r * 0.5 + len);
+      ctx.stroke();
+    }
+    // body
+    const g = ctx.createRadialGradient(0, -r * 0.2, 2, 0, 0, r * 1.1);
+    g.addColorStop(0, '#2b5a52');
+    g.addColorStop(1, '#0c1f1d');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = rgba(e.color, 0.75);
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 1.05);
+    ctx.quadraticCurveTo(r * 0.95, -r * 0.35, r * 0.7, r * 0.55);
+    ctx.quadraticCurveTo(r * 0.25, r * 1.05, 0, r * 0.85);
+    ctx.quadraticCurveTo(-r * 0.25, r * 1.05, -r * 0.7, r * 0.55);
+    ctx.quadraticCurveTo(-r * 0.95, -r * 0.35, 0, -r * 1.05);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // ribs showing through
+    ctx.strokeStyle = 'rgba(180,240,220,.15)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 3; i++) {
+      const yy = -r * 0.3 + i * r * 0.38;
+      ctx.beginPath(); ctx.moveTo(-r * 0.55, yy); ctx.quadraticCurveTo(0, yy + 3, r * 0.55, yy); ctx.stroke();
+    }
+    // eyes
+    ctx.fillStyle = e.color;
+    ctx.shadowColor = e.color; ctx.shadowBlur = 7;
+    ctx.beginPath(); ctx.arc(-r * 0.24, -r * 0.42, 2.2, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(r * 0.24, -r * 0.42, 2.2, 0, TAU); ctx.fill();
+    ctx.shadowBlur = 0;
+    // waterline
+    ctx.strokeStyle = 'rgba(127,216,199,.35)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.ellipse(0, r * 0.95, r * 0.9, r * 0.22, 0, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawSparkjaw(e, t) {
+    const r = e.r;
+    const charging = e.state === 'windup' || e.state === 'charge';
+    ctx.save();
+    ctx.rotate(e.angle);
+    // leaking arcs
+    ctx.strokeStyle = `rgba(255,210,122,${charging ? 0.78 : 0.34})`;
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < 3; i++) {
+      const a = (t * 7 + i * 2.1 + e.seed) % TAU;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.9);
+      ctx.lineTo(Math.cos(a + 0.35) * r * 1.6, Math.sin(a + 0.35) * r * 1.5);
+      ctx.stroke();
+    }
+    // tail
+    ctx.strokeStyle = 'rgba(255,210,122,.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.6, 0);
+    ctx.lineTo(-r * 1.7, Math.sin(t * 9 + e.seed) * r * 0.3);
+    ctx.stroke();
+    // body
+    ctx.fillStyle = '#2a2312';
+    ctx.strokeStyle = e.color;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(r * 1.15, 0); ctx.lineTo(0, -r * 0.85); ctx.lineTo(-r * 0.9, 0); ctx.lineTo(0, r * 0.85);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // jaws
+    ctx.strokeStyle = e.color;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(r * 0.95, -r * 0.4); ctx.lineTo(r * 1.8, -r * 0.2 + (charging ? 3 : 0)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(r * 0.95, r * 0.4); ctx.lineTo(r * 1.8, r * 0.2 - (charging ? 3 : 0)); ctx.stroke();
+    // eye
+    ctx.fillStyle = charging ? '#fff6d8' : '#ffd27a';
+    ctx.shadowColor = '#ffd27a'; ctx.shadowBlur = charging ? 14 : 7;
+    ctx.beginPath(); ctx.arc(r * 0.15, 0, 2.4, 0, TAU); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.restore();
+  }
+
+  function drawFloodlight(e, t) {
+    const r = e.r;
+    ctx.save();
+    // sweeping cone of light
+    const a = e.lampAngle || 0;
+    const beam = ctx.createLinearGradient(0, 0, Math.cos(a) * 260, Math.sin(a) * 260);
+    beam.addColorStop(0, 'rgba(255,170,96,.17)');
+    beam.addColorStop(1, 'rgba(255,170,96,0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, 260, a - 0.28, a + 0.28);
+    ctx.closePath(); ctx.fill();
+    ctx.rotate(Math.sin(t * 1.6 + e.seed) * 0.08);
+    // hanging cables
+    ctx.strokeStyle = 'rgba(180,200,190,.35)';
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < 4; i++) {
+      const sx = -r * 0.8 + i * r * 0.55;
+      ctx.beginPath();
+      ctx.moveTo(sx, r * 0.55);
+      ctx.quadraticCurveTo(sx + Math.sin(t * 2.4 + i) * 5, r * 1.1, sx + Math.sin(t * 1.8 + i) * 4, r * 1.7);
+      ctx.stroke();
+    }
+    // housing
+    ctx.fillStyle = '#1a2321';
+    ctx.strokeStyle = 'rgba(255,154,92,.85)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(-r * 0.8, -r * 0.85, r * 1.6, r * 1.5, 4); ctx.fill(); ctx.stroke();
+    // glass
+    const glow = 0.55 + 0.45 * Math.sin(t * 4 + e.seed);
+    ctx.fillStyle = `rgba(255,200,120,${0.5 + glow * 0.4})`;
+    ctx.beginPath(); ctx.roundRect(-r * 0.52, -r * 0.52, r * 1.04, r * 0.72, 3); ctx.fill();
+    // cage bars
+    ctx.strokeStyle = 'rgba(30,38,36,.75)';
+    ctx.lineWidth = 1.2;
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath(); ctx.moveTo(i * r * 0.24, -r * 0.85); ctx.lineTo(i * r * 0.24, r * 0.65); ctx.stroke();
+    }
+    // hood + handle
+    ctx.fillStyle = '#242d29';
+    ctx.beginPath(); ctx.roundRect(-r * 0.9, -r * 1.05, r * 1.8, r * 0.26, 3); ctx.fill();
+    ctx.strokeStyle = 'rgba(180,200,190,.5)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, -r * 1.05, r * 0.4, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+    // warning lamp
+    ctx.fillStyle = glow > 0.8 ? '#ff5b45' : 'rgba(255,91,69,.35)';
+    ctx.beginPath(); ctx.arc(r * 0.72, -r * 0.78, 2.2, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+
   // -----------------------------------------------------------------------
   // Bosses
   // -----------------------------------------------------------------------
@@ -781,6 +927,9 @@
     if (e.ai === 'colossus') drawColossus(e, t, r);
     else if (e.ai === 'oracle') drawOracle(e, t, r);
     else if (e.ai === 'navigator') drawNavigator(e, t, r);
+    else if (e.ai === 'pumpwright') drawPumpwright(e, t, r);
+    else if (e.ai === 'lampwright') drawLampwright(e, t, r);
+    else if (e.ai === 'undertow') drawUndertow(e, t, r);
     else drawFogfather(e, t, r);
 
     if (e.hitFlash > 0) {
@@ -1059,6 +1208,227 @@
     ctx.strokeStyle = 'rgba(255,83,104,.6)';
     ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.ellipse(0, r * 0.34, r * 0.3, r * 0.12, 0, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+
+  // --- Level 2 apex creatures --------------------------------------------
+  function drawPumpwright(e, t, r) {
+    const face = e.angle + Math.PI / 2;
+    const working = e.action === 'stompWind' || e.action === 'pistonWind' || e.action === 'vent';
+    ctx.save();
+    ctx.rotate(face);
+    // treads
+    ctx.fillStyle = '#0e1514';
+    ctx.strokeStyle = 'rgba(224,176,74,.3)';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(-r * 1.05, r * 0.58, r * 2.1, r * 0.46, 10); ctx.fill(); ctx.stroke();
+    // piston arms
+    const punch = working ? Math.sin(t * 26) * r * 0.14 : Math.sin(t * 3 + e.seed) * r * 0.04;
+    for (const sx of [-1, 1]) {
+      ctx.save();
+      ctx.translate(sx * r * 0.92, -r * 0.1);
+      ctx.fillStyle = '#3a4a41';
+      ctx.strokeStyle = 'rgba(224,176,74,.5)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(-r * 0.17, -r * 0.55, r * 0.34, r * 0.95, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#4e5a4a';
+      ctx.beginPath(); ctx.roundRect(-r * 0.26, r * 0.3 + punch, r * 0.52, r * 0.4, 6); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    // engine body
+    const bg = ctx.createLinearGradient(-r, -r, r, r);
+    bg.addColorStop(0, '#55614a');
+    bg.addColorStop(0.45, '#33402f');
+    bg.addColorStop(1, '#161d16');
+    ctx.fillStyle = bg;
+    ctx.strokeStyle = 'rgba(224,176,74,.8)';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.78, -r * 0.85);
+    ctx.lineTo(r * 0.78, -r * 0.85);
+    ctx.quadraticCurveTo(r * 0.98, 0, r * 0.7, r * 0.8);
+    ctx.lineTo(-r * 0.7, r * 0.8);
+    ctx.quadraticCurveTo(-r * 0.98, 0, -r * 0.78, -r * 0.85);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // ribs
+    ctx.strokeStyle = 'rgba(0,0,0,.35)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
+      const yy = -r * 0.55 + i * r * 0.34;
+      ctx.beginPath(); ctx.moveTo(-r * 0.72, yy); ctx.lineTo(r * 0.72, yy); ctx.stroke();
+    }
+    // hazard band
+    ctx.save();
+    ctx.beginPath(); ctx.rect(-r * 0.78, -r * 0.13, r * 1.56, r * 0.2); ctx.clip();
+    ctx.fillStyle = '#e0b04a';
+    ctx.fillRect(-r * 0.78, -r * 0.13, r * 1.56, r * 0.2);
+    ctx.fillStyle = '#121a13';
+    for (let i = -6; i < 7; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * r * 0.16, -r * 0.13);
+      ctx.lineTo(i * r * 0.16 + r * 0.07, -r * 0.13);
+      ctx.lineTo(i * r * 0.16 - r * 0.03, r * 0.07);
+      ctx.lineTo(i * r * 0.16 - r * 0.1, r * 0.07);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+    // gauge face
+    const pulse = 0.5 + 0.5 * Math.sin(t * 3.4);
+    C.glow(0, -r * 0.52, r * 0.55, '#ffc857', 0.28 + pulse * 0.16, true);
+    ctx.fillStyle = '#0d1410';
+    ctx.strokeStyle = '#ffd27a';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(0, -r * 0.52, r * 0.3, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.save();
+    ctx.rotate(t * 2 * (e.phase === 2 ? 1.6 : 1));
+    ctx.strokeStyle = '#ff5368';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(0, -r * 0.52); ctx.lineTo(r * 0.2, -r * 0.62); ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = pulse > 0.5 ? '#ffe4a6' : '#ffb36b';
+    ctx.beginPath(); ctx.arc(0, -r * 0.52, 3.4, 0, TAU); ctx.fill();
+    // exhaust stacks
+    ctx.fillStyle = '#2a322a';
+    for (const sx of [-1, 1]) {
+      ctx.beginPath(); ctx.roundRect(sx * r * 0.4 - r * 0.08, -r * 1.16, r * 0.16, r * 0.32, 3); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawLampwright(e, t, r) {
+    ctx.save();
+    ctx.rotate(e.angle + Math.PI / 2);
+    // hanging cables
+    ctx.strokeStyle = 'rgba(255,210,122,.28)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 6; i++) {
+      const a = -1.1 + i * 0.4;
+      ctx.beginPath();
+      ctx.moveTo(Math.sin(a) * r * 0.5, r * 0.4);
+      ctx.bezierCurveTo(Math.sin(a) * r * 1.2, r * 1.4, Math.sin(a) * r * 1.6 + Math.sin(t * 1.6 + i) * 18, r * 2.0, Math.sin(a) * r * 0.9, r * 2.6);
+      ctx.stroke();
+    }
+    // nerve body
+    const bg = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r);
+    bg.addColorStop(0, '#4a3a1c');
+    bg.addColorStop(0.6, '#231a0e');
+    bg.addColorStop(1, '#0d0a06');
+    ctx.fillStyle = bg;
+    ctx.strokeStyle = 'rgba(255,210,122,.75)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * TAU;
+      const rr = r * (0.8 + Math.sin(i * 2.7 + t * 0.7) * 0.1);
+      const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // wet core
+    const pulse = 0.5 + 0.5 * Math.sin(t * 2.8);
+    C.glow(0, 0, r * 0.7, '#ffc857', 0.3 + pulse * 0.2, true);
+    ctx.fillStyle = `rgba(255,214,150,${0.5 + pulse * 0.4})`;
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.16, 0, TAU); ctx.fill();
+    // orbiting lamp heads, each throwing a beam
+    for (let i = 0; i < 5; i++) {
+      const a = t * 0.6 + i * TAU / 5;
+      const rr = r * 1.15;
+      const x = Math.cos(a) * rr;
+      const y = Math.sin(a) * rr * 0.7;
+      const beamA = a + Math.sin(t * 1.3 + i) * 0.2;
+      const beam = ctx.createLinearGradient(x, y, x + Math.cos(beamA) * 180, y + Math.sin(beamA) * 180);
+      beam.addColorStop(0, 'rgba(255,205,130,.22)');
+      beam.addColorStop(1, 'rgba(255,205,130,0)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.arc(x, y, 180, beamA - 0.2, beamA + 0.2);
+      ctx.closePath(); ctx.fill();
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = '#1c1710';
+      ctx.strokeStyle = 'rgba(255,214,150,.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.roundRect(-9, -11, 18, 22, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = `rgba(255,224,168,${0.6 + pulse * 0.35})`;
+      ctx.beginPath(); ctx.roundRect(-5, -7, 10, 12, 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(20,16,10,.6)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(0, 11); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawUndertow(e, t, r) {
+    ctx.save();
+    ctx.rotate(t * 0.25);
+    // outer rings of current
+    for (let ring = 0; ring < 4; ring++) {
+      const rr = r * (0.55 + ring * 0.19);
+      ctx.strokeStyle = rgba(ring % 2 ? '#ff7a5e' : '#ff4d63', 0.32 - ring * 0.05);
+      ctx.lineWidth = 2.4 - ring * 0.3;
+      ctx.beginPath();
+      for (let i = 0; i <= 40; i++) {
+        const a = i / 40 * TAU + ring * 0.7;
+        const wob = Math.sin(a * 3 + t * 1.4 + ring) * r * 0.06;
+        const x = Math.cos(a) * (rr + wob);
+        const y = Math.sin(a) * (rr + wob) * 0.82;
+        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+    }
+    // water tendrils
+    ctx.strokeStyle = 'rgba(255,77,99,.35)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * TAU + t * 0.4;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.45);
+      ctx.bezierCurveTo(
+        Math.cos(a + 0.4) * r * 0.95, Math.sin(a + 0.4) * r * 1.0,
+        Math.cos(a - 0.3) * r * 1.1 + Math.sin(t * 2 + i) * 12, Math.sin(a - 0.3) * r * 1.5,
+        Math.cos(a) * r * 0.7, Math.sin(a) * r * 1.9
+      );
+      ctx.stroke();
+    }
+    // black vortex
+    const bg = ctx.createRadialGradient(0, 0, r * 0.05, 0, 0, r * 0.95);
+    bg.addColorStop(0, '#050003');
+    bg.addColorStop(0.35, '#16050a');
+    bg.addColorStop(0.78, '#3a0f18');
+    bg.addColorStop(1, 'rgba(20,6,9,0)');
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.95, 0, TAU); ctx.fill();
+    // inner spiral
+    ctx.save();
+    ctx.rotate(-t * 1.2);
+    ctx.strokeStyle = 'rgba(255,150,120,.5)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i <= 30; i++) {
+      const p = i / 30;
+      const a = p * TAU * 2.2;
+      const rr = r * (0.12 + p * 0.42);
+      const x = Math.cos(a) * rr, y = Math.sin(a) * rr * 0.85;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+    // the eye in the water
+    const pulse = 0.5 + 0.5 * Math.sin(t * 3.2);
+    C.glow(0, 0, r * 0.4, '#ffd27a', 0.3 + pulse * 0.2, true);
+    ctx.fillStyle = '#ffe4a6';
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.11, r * 0.16 * (0.75 + pulse * 0.3), 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#12040a';
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.035, r * 0.1, 0, 0, TAU); ctx.fill();
+    // foam on the rim
+    ctx.fillStyle = 'rgba(255,220,200,.5)';
+    for (let i = 0; i < 14; i++) {
+      const a = i / 14 * TAU + t * 0.9;
+      const rr = r * (0.88 + Math.sin(t * 2 + i) * 0.05);
+      ctx.beginPath(); ctx.arc(Math.cos(a) * rr, Math.sin(a) * rr * 0.85, 1.8, 0, TAU); ctx.fill();
+    }
     ctx.restore();
   }
 

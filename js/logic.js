@@ -18,6 +18,13 @@
   function settings() { return C.save.settings; }
   function diff() { return GG.DIFFICULTIES[G.run.diff]; }
   function char() { return GG.CHARACTERS[G.run.char]; }
+  function level() { return (G.run && G.run.levelData) || GG.LEVELS.span; }
+  function levelUnlocked(id) {
+    const lv = GG.LEVELS[id];
+    if (!lv) return false;
+    if (!lv.unlockAfter) return true;
+    return (C.save.levels || []).includes(id);
+  }
   function xpNeed(level) { return Math.floor(8 + level * 4 + Math.pow(level, 1.35)); }
   function consume(code) {
     if (G.pressed[code]) { delete G.pressed[code]; return true; }
@@ -31,11 +38,16 @@
     const sv = C.save;
     const charId = GG.CHARACTERS[G.selectedCharacter] ? G.selectedCharacter : 'warden';
     const diffId = GG.DIFFICULTIES[G.selectedDifficulty] ? G.selectedDifficulty : 'warden';
+    const lvlId = GG.LEVELS[G.selectedLevel] && levelUnlocked(G.selectedLevel) ? G.selectedLevel : 'span';
+    const lvl = GG.LEVELS[lvlId];
     G.selectedCharacter = charId;
     G.selectedDifficulty = diffId;
+    G.selectedLevel = lvlId;
     sv.lastCharacter = charId;
     sv.lastDifficulty = diffId;
+    sv.level = lvlId;
     C.persist();
+    C.setScene(lvl.bg);
 
     const c = GG.CHARACTERS[charId];
     const arm = sv.armory;
@@ -63,6 +75,15 @@
     G.run = {
       char: charId,
       diff: diffId,
+      levelId: lvlId,
+      levelData: lvl,
+      stage: lvl.index,
+      length: lvl.length,
+      tideInterval: lvl.tideInterval,
+      tides: lvl.tides,
+      bossTimes: lvl.bossTimes.slice(),
+      bossList: lvl.bosses.slice(),
+      pressure: lvl.pressure,
       time: 0,
       level: 1,
       xp: 0,
@@ -84,7 +105,7 @@
       spawnTimer: 1.2,
       eventTimer: 34,
       grace: 2.4,
-      bossSpawned: [false, false, false, false],
+      bossSpawned: lvl.bossTimes.map(() => false),
       bossIndex: 0,
       finalStarted: false,
       victory: false,
@@ -93,7 +114,7 @@
       ended: false,
       lightningT: rand(8, 16),
       lastTide: 0,
-      bossWarned: [false, false, false, false],
+      bossWarned: lvl.bossTimes.map(() => false),
       cards: [],
       currentCardLevel: 1,
       unlockedAchievements: [],
@@ -148,14 +169,15 @@
     markCodex('mote');
 
     // A handful of early contacts so the first minute is not a quiet walk.
+    const opener = lvl.index > 1 ? 'tidewretch' : 'mote';
     for (let i = 0; i < 4; i++) {
       const a = i / 4 * Math.PI * 2 + 0.5;
-      spawnEnemy('mote', clamp(G.player.x + Math.cos(a) * 440, 60, W - 60), clamp(G.player.y + Math.sin(a) * 310, 210, 690), { force: true });
+      spawnEnemy(opener, clamp(G.player.x + Math.cos(a) * 440, 60, W - 60), clamp(G.player.y + Math.sin(a) * 310, 210, 690), { force: true });
     }
 
     G.aimEnemy = null;
     G.cameraFocus = { x: W / 2, y: H / 2 };
-    GG.audio.setIntensity(0.62);
+    GG.audio.setIntensity(lvl.index > 1 ? 0.72 : 0.62);
     GG.audio.play('spawn');
     addEffect('ring', { x: G.player.x, y: G.player.y, r0: 10, r1: 190, color: c.color, life: 0.7, maxLife: 0.7, width: 2 });
     spawnParticles(G.player.x, G.player.y, c.color, 22, 150, { kind: 'spark', life: 0.7 });
@@ -235,7 +257,7 @@
     }
     if (run.ended) return;
 
-    run.time = Math.min(GG.RUN_LENGTH, run.time + dt);
+    run.time = Math.min(run.length, run.time + dt);
     if (run.grace > 0) run.grace -= dt;
 
     updatePlayer(dt);
@@ -681,30 +703,36 @@
   // -----------------------------------------------------------------------
   function updateSpawning(dt) {
     const run = G.run;
-    if (run.grace > 0 || G.boss || run.time >= GG.RUN_LENGTH || run.victory) return;
+    if (run.grace > 0 || G.boss || run.time >= run.length || run.victory) return;
     const d = diff();
+    const pr = run.pressure;
     run.spawnTimer -= dt;
     if (run.spawnTimer > 0) return;
-    const interval = Math.max(0.38, 1.0 - run.time * 0.00082) / d.rate;
+    const interval = Math.max(0.36, 1.0 - run.time * 0.00082) / (d.rate * pr.rate);
     run.spawnTimer = interval * rand(0.76, 1.22);
     const group = Math.min(4, 1 + Math.floor(run.time / 150));
     for (let i = 0; i < group; i++) {
-      const eliteChance = run.time > 85 ? Math.min(0.10, d.elite * (0.004 + run.time / 720 * 0.05)) : 0;
+      const eliteChance = run.time > 85 ? Math.min(0.12, d.elite * pr.elite * (0.004 + run.time / 720 * 0.05)) : 0;
       spawnRandomEnemy(Math.random() < eliteChance);
     }
   }
 
   function enemyPool() {
-    const t = G.run.time;
+    const run = G.run;
+    const t = run.time;
     const pool = [];
     for (const id of GG.ENEMY_ORDER) {
       const data = GG.ENEMIES[id];
+      if (data.stage && data.stage !== run.stage) continue;
       if (t < data.unlock) continue;
       let w = data.weight;
-      if (id === 'mote') w = Math.max(13, 42 - t / 28);
+      if (id === 'mote') w = run.stage > 1 ? Math.max(7, 20 - t / 70) : Math.max(13, 42 - t / 28);
       if (id === 'skitter') w = Math.max(10, 24 - t / 45);
       if (id === 'brute' || id === 'hound' || id === 'wraith') w += t / 190;
       if (id === 'bloater' && t > 450) w += 4;
+      if (id === 'tidewretch') w = Math.max(14, 32 - t / 34);
+      if (id === 'sparkjaw') w += t / 150;
+      if (id === 'floodlight') w += t / 280;
       pool.push({ id, w });
     }
     return pool;
@@ -749,6 +777,7 @@
     if (G.enemies.length >= MAX_ENEMIES && !opts.elite && !opts.force) return null;
     const d = diff();
     const run = G.run;
+    const pr = run.pressure;
     const elite = !!opts.elite;
     const timeScale = 1 + run.time / 75 * 0.34;
     const eliteHp = elite ? 3.6 : 1;
@@ -756,11 +785,11 @@
       id: ++G.enemyId,
       type,
       x, y,
-      hp: data.hp * timeScale * d.hp * eliteHp,
-      maxHp: data.hp * timeScale * d.hp * eliteHp,
+      hp: data.hp * timeScale * d.hp * pr.hp * eliteHp,
+      maxHp: data.hp * timeScale * d.hp * pr.hp * eliteHp,
       r: data.r * (elite ? 1.28 : 1),
-      speed: data.speed * (1 + Math.min(0.34, run.time / 720 * 0.23)) * (elite ? 0.92 : 1),
-      dmg: data.dmg * (1 + run.time / 210 * 0.28) * d.dmg * (elite ? 1.18 : 1),
+      speed: data.speed * (1 + Math.min(0.34, run.time / 720 * 0.23)) * (elite ? 0.92 : 1) * (1 + (pr.rate - 1) * 0.4),
+      dmg: data.dmg * (1 + run.time / 210 * 0.28) * d.dmg * pr.dmg * (elite ? 1.18 : 1),
       xp: data.xp * (elite ? 5 : 1),
       score: data.score * (elite ? 4 : 1),
       color: data.color,
@@ -785,6 +814,8 @@
       phaseTarget: 1,
       fuse: 0,
       exploding: false,
+      hasteT: 0,
+      lampAngle: rand(0, TAU),
       dead: false,
       face: 0
     };
@@ -800,6 +831,14 @@
   // -----------------------------------------------------------------------
   function updateEnemies(dt) {
     const p = G.player;
+    // Floodlight aura: anything near a burning work lamp moves faster.
+    for (const l of G.enemies) {
+      if (l.dead || l.type !== 'floodlight' || l.spawnT > 0.25) continue;
+      for (const e of G.enemies) {
+        if (e === l || e.dead || e.isBoss) continue;
+        if (dist2(l.x, l.y, e.x, e.y) < 300 * 300) e.hasteT = 0.25;
+      }
+    }
     for (const e of G.enemies) {
       if (e.dead) continue;
       e.hitFlash = Math.max(0, e.hitFlash - dt * 5);
@@ -815,6 +854,7 @@
         e.slowT -= dt;
         if (e.slowT <= 0) e.slow = 0;
       }
+      if (e.hasteT > 0) e.hasteT -= dt;
       e.phaseAlpha = lerp(e.phaseAlpha, e.phaseTarget, clamp01(dt * 8));
       if (e.stun <= 0) updateEnemyBehaviour(e, dt, p);
       // knockback
@@ -854,7 +894,7 @@
     const dx = p.x - e.x, dy = p.y - e.y;
     const d = Math.hypot(dx, dy) || 1;
     const ux = dx / d, uy = dy / d;
-    let speed = e.speed * (e.slowT > 0 ? 1 - e.slow : 1);
+    let speed = e.speed * (e.slowT > 0 ? 1 - e.slow : 1) * (e.hasteT > 0 ? 1.22 : 1);
     e.angle = angleTo(e.x, e.y, p.x, p.y);
 
     if (e.type === 'mote') {
@@ -941,6 +981,67 @@
       if (!e.exploding) {
         e.x += ux * speed * dt;
         e.y += uy * speed * dt;
+      }
+    } else if (e.type === 'tidewretch') {
+      const sway = Math.sin(e.anim * 1.7 + e.seed) * 0.32;
+      e.x += (ux + -uy * sway) * speed * dt;
+      e.y += (uy + ux * sway) * speed * dt;
+      if (Math.sin(e.anim * 3.2 + e.seed) > 0.992) {
+        spawnParticles(e.x, e.y + e.r * 0.6, '#7fd8c7', 1, 24, { kind: 'smoke', life: 0.8, size: 7 });
+      }
+    } else if (e.type === 'sparkjaw') {
+      if (e.state === 'idle') {
+        e.x += ux * speed * dt;
+        e.y += uy * speed * dt;
+        e.stateT -= dt;
+        if (d < 470 && e.stateT <= 0) {
+          e.state = 'windup';
+          e.stateT = 0.34;
+          e.chargeAngle = angleTo(e.x, e.y, p.x, p.y);
+        }
+      } else if (e.state === 'windup') {
+        e.stateT -= dt;
+        e.chargeAngle = angleTo(e.x, e.y, p.x, p.y);
+        if (Math.random() < 0.5) spawnParticles(e.x, e.y, '#ffd27a', 1, 60, { life: 0.2, size: 1.4 });
+        if (e.stateT <= 0) {
+          e.state = 'charge';
+          e.stateT = 0.24;
+          addEffect('telegraphLine', { x: e.x, y: e.y, angle: e.chargeAngle, length: 440, width: 8, color: '#ffd27a', life: 0.16, maxLife: 0.16, ground: true });
+        }
+      } else if (e.state === 'charge') {
+        e.x += Math.cos(e.chargeAngle) * 900 * dt;
+        e.y += Math.sin(e.chargeAngle) * 900 * dt;
+        e.stateT -= dt;
+        if (Math.random() < 0.7) spawnParticles(e.x, e.y, '#ffe4a6', 1, 70, { life: 0.16, size: 1.4 });
+        if (e.stateT <= 0) { e.state = 'recover'; e.stateT = 1.0; }
+      } else {
+        e.stateT -= dt;
+        if (e.stateT <= 0) { e.state = 'idle'; e.stateT = rand(0.6, 1.4); }
+      }
+    } else if (e.type === 'floodlight') {
+      if (d > 380) {
+        e.x += ux * speed * dt;
+        e.y += uy * speed * dt;
+      } else if (d < 260) {
+        e.x -= ux * speed * 0.7 * dt;
+        e.y -= uy * speed * 0.7 * dt;
+      } else {
+        const side = Math.sin(e.seed) > 0 ? 1 : -1;
+        e.x += -uy * speed * 0.5 * side * dt;
+        e.y += ux * speed * 0.5 * side * dt;
+      }
+      e.lampAngle = (e.lampAngle || 0) + dt * 1.15;
+      e.shootT -= dt;
+      if (e.tell > 0) {
+        e.tell -= dt;
+        if (e.tell <= 0) {
+          const a = angleTo(e.x, e.y, p.x, p.y);
+          spawnEnemyBullet(e.x, e.y, a, 210, e.dmg, 8, '#ff9a5c', 4.2, 1.15);
+          spawnParticles(e.x, e.y, '#ffb36b', 5, 80, { life: 0.3, size: 2 });
+        }
+      } else if (e.shootT <= 0 && d < 620) {
+        e.tell = 0.6;
+        e.shootT = rand(2.4, 3.4);
       }
     }
   }
@@ -1034,9 +1135,17 @@
     run.comboTimer = 3.1;
     run.maxCombo = Math.max(run.maxCombo, run.combo);
     const comboMult = 1 + Math.min(run.combo - 1, 60) * 0.04;
-    run.score += e.score * comboMult * diff().score;
+    run.score += e.score * comboMult * diff().score * run.levelData.scoreMul;
     if ((run.passives.leech || 0) > 0) {
       G.player.hp = Math.min(G.player.maxHp, G.player.hp + 0.35 * run.passives.leech);
+    }
+    if (e.type === 'tidewretch' && !fromExplosion && G.enemies.length < MAX_ENEMIES - 2) {
+      // A tidewretch is a body full of harbour water. Break it and the water
+      // gets up again in two smaller pieces.
+      for (let i = 0; i < 2; i++) {
+        const a = rand(0, TAU);
+        spawnEnemy('mote', clamp(e.x + Math.cos(a) * 26, 90, W - 90), clamp(e.y + Math.sin(a) * 26, 220, 680), { force: true });
+      }
     }
     dropXp(e.x, e.y, e.xp, e.color);
     spawnParticles(e.x, e.y, e.color, e.elite ? 24 : 10, e.elite ? 220 : 130, { kind: 'dot', life: 0.5, size: e.elite ? 2.4 : 1.8 });
@@ -1159,9 +1268,9 @@
   function updateBossSchedule() {
     const run = G.run;
     if (run.victory || G.boss) return;
-    for (let i = 0; i < GG.BOSS_ORDER.length; i++) {
-      if (!run.bossSpawned[i] && run.time >= GG.BOSS_TIMES[i]) {
-        spawnBoss(GG.BOSS_ORDER[i], i);
+    for (let i = 0; i < run.bossTimes.length; i++) {
+      if (!run.bossSpawned[i] && run.time >= run.bossTimes[i]) {
+        spawnBoss(run.bossList[i], i);
         break;
       }
     }
@@ -1252,6 +1361,9 @@
     if (e.ai === 'colossus') updateColossus(e, dt, p);
     else if (e.ai === 'oracle') updateOracle(e, dt, p);
     else if (e.ai === 'navigator') updateNavigator(e, dt, p);
+    else if (e.ai === 'pumpwright') updatePumpwright(e, dt, p);
+    else if (e.ai === 'lampwright') updateLampwright(e, dt, p);
+    else if (e.ai === 'undertow') updateUndertow(e, dt, p);
     else updateFogfather(e, dt, p);
 
     if (e.beamActive) {
@@ -1586,6 +1698,286 @@
     }
   }
 
+  // -----------------------------------------------------------------------
+  // Level 2 apex creatures
+  // -----------------------------------------------------------------------
+  function updatePumpwright(e, dt, p) {
+    const sp = e.speed * (e.phase === 2 ? 1.25 : 1);
+    if (e.action === 'idle') {
+      bossMoveToward(e, p, sp, dt, 260);
+      e.attackT -= dt;
+      if (e.attackT <= 0) {
+        const roll = Math.random();
+        if (roll < 0.34) {
+          e.action = 'stompWind';
+          e.actionT = e.phase === 2 ? 0.7 : 0.92;
+          e.slamX = p.x; e.slamY = p.y;
+          addEffect('telegraphCircle', { x: e.slamX, y: e.slamY, radius: 200, color: '#e0b04a', life: e.actionT, maxLife: e.actionT, ground: true });
+        } else if (roll < 0.68) {
+          e.action = 'pistonWind';
+          e.actionT = e.phase === 2 ? 0.62 : 0.84;
+          e.lines = [];
+          const base = angleTo(e.x, e.y, p.x, p.y);
+          const n = e.phase === 2 ? 4 : 3;
+          for (let i = 0; i < n; i++) {
+            const a = base + (i - (n - 1) / 2) * 0.22;
+            e.lines.push({ x: e.x, y: e.y, angle: a });
+            addEffect('telegraphLine', { x: e.x, y: e.y, angle: a, length: 900, width: 30, color: '#e0b04a', life: e.actionT, maxLife: e.actionT, ground: true });
+          }
+        } else if (roll < 0.86) {
+          e.action = 'summon';
+          e.actionT = 0.6;
+        } else {
+          e.action = 'vent';
+          e.actionT = e.phase === 2 ? 0.55 : 0.75;
+        }
+      }
+    } else if (e.action === 'stompWind') {
+      e.actionT -= dt;
+      if (e.actionT <= 0) {
+        if (dist(p.x, p.y, e.slamX, e.slamY) < 200 + p.r) hurtPlayer(e.dmg * 1.15, e);
+        addEffect('explosion', { x: e.slamX, y: e.slamY, radius: 220, color: '#e0b04a', life: 0.6, maxLife: 0.6 });
+        for (let i = 0; i < 16; i++) _spawnEnemyBullet(e.slamX, e.slamY, i / 16 * TAU, 240, e.dmg * 0.4, 6, '#e0b04a', 5);
+        G.shake = Math.max(G.shake, 12);
+        e.action = 'recover'; e.actionT = 0.7;
+      }
+    } else if (e.action === 'pistonWind') {
+      e.actionT -= dt;
+      if (e.actionT <= 0) {
+        for (const L of e.lines || []) {
+          if (C.pointLineDistance(p.x, p.y, L.x, L.y, L.x + Math.cos(L.angle) * 900, L.y + Math.sin(L.angle) * 900) < 30 + p.r) {
+            hurtPlayer(e.dmg * 0.8, e);
+          }
+        }
+        for (const L of e.lines || []) {
+          addEffect('lightning', {
+            points: [{ x: L.x, y: L.y }, { x: L.x + Math.cos(L.angle) * 900, y: L.y + Math.sin(L.angle) * 900 }],
+            color: '#ffd27a', life: 0.22, maxLife: 0.22, width: 3
+          });
+        }
+        GG.audio.play('cannon');
+        G.shake = Math.max(G.shake, 9);
+        e.action = 'recover'; e.actionT = 0.72;
+      }
+    } else if (e.action === 'vent') {
+      e.actionT -= dt;
+      if (e.actionT <= 0) {
+        for (let i = 0; i < 22; i++) _spawnEnemyBullet(e.x, e.y, i / 22 * TAU + rand(-0.05, 0.05), 200, e.dmg * 0.42, 5.5, '#ffb36b', 4.5);
+        spawnParticles(e.x, e.y, '#ffb36b', 22, 200, { kind: 'smoke', life: 0.8, size: 9 });
+        e.action = 'recover'; e.actionT = 0.55;
+      }
+    } else if (e.action === 'summon') {
+      e.actionT -= dt;
+      if (e.actionT <= 0) {
+        summonMinions(e, e.phase === 2 ? ['tidewretch', 'tidewretch', 'sparkjaw'] : ['tidewretch', 'tidewretch'], 3);
+        e.action = 'recover'; e.actionT = 0.6;
+      }
+    } else if (e.action === 'recover') {
+      e.actionT -= dt;
+      if (e.actionT <= 0) {
+        e.action = 'idle';
+        e.attackT = rand(1.4, 2.1) * (e.phase === 2 ? 0.72 : 1);
+      }
+    }
+  }
+
+  function updateLampwright(e, dt, p) {
+    const sp = e.speed * (e.phase === 2 ? 1.22 : 1);
+    if (!e.bombs) e.bombs = [];
+    for (let i = e.bombs.length - 1; i >= 0; i--) {
+      const b = e.bombs[i];
+      b.t -= dt;
+      if (b.t <= 0) {
+        e.bombs.splice(i, 1);
+        addEffect('explosion', { x: b.x, y: b.y, radius: b.r, color: '#ffd27a', life: 0.5, maxLife: 0.5 });
+        if (dist(p.x, p.y, b.x, b.y) < b.r + p.r) hurtPlayer(e.dmg * 0.7, e);
+        for (let k = 0; k < 8; k++) _spawnEnemyBullet(b.x, b.y, k / 8 * TAU, 210, e.dmg * 0.35, 5, '#ffe4a6', 3.6);
+        G.shake = Math.max(G.shake, 6);
+      }
+    }
+    if (e.action === 'idle') {
+      bossMoveToward(e, p, sp * 0.8, dt, 340);
+      bossStrafe(e, p, sp * 0.3, dt, 1);
+      e.attackT -= dt;
+      if (e.attackT <= 0) {
+        const roll = Math.random();
+        if (roll < 0.4) {
+          e.action = 'orbWind';
+          e.actionT = e.phase === 2 ? 0.55 : 0.75;
+          e.aimAngle = angleTo(e.x, e.y, p.x, p.y);
+        } else if (roll < 0.7) {
+          e.action = 'rakeWind';
+          e.actionT = e.phase === 2 ? 0.75 : 0.95;
+          e.beamAngle = angleTo(e.x, e.y, p.x, p.y);
+          e.beamCount = e.phase === 2 ? 3 : 2;
+          e.beamWarn = e.actionT;
+          e.beamActive = false;
+        } else {
+          e.action = 'ignite';
+          e.actionT = 0.5;
+        }
+      }
+    } else if (e.action === 'orbWind') {
+      e.actionT -= dt;
+      if (e.actionT <= 0) {
+        const base = e.aimAngle || angleTo(e.x, e.y, p.x, p.y);
+        const n = e.phase === 2 ? 5 : 3;
+        for (let i = 0; i < n; i++) {
+          const a = base + (i - (n - 1) / 2) * 0.25;
+          spawnEnemyBullet(e.x, e.y, a, 190, e.dmg * 0.5, 8, '#ffc857', 4.6, 1.2);
+        }
+        GG.audio.play('zap');
+        e.action = 'recover'; e.actionT = 0.5;
+      }
+    } else if (e.action === 'rakeWind') {
+      e.actionT -= dt;
+      e.beamWarn = Math.max(0, e.actionT);
+      if (e.actionT <= 0) {
+        e.action = 'rake';
+        e.actionT = e.phase === 2 ? 3.0 : 2.5;
+        e.beamActive = true;
+        e.beamWarn = 0;
+        GG.audio.play('zap');
+      }
+    } else if (e.action === 'rake') {
+      e.actionT -= dt;
+      e.beamAngle += dt * (e.phase === 2 ? 0.9 : 0.6);
+      bossStrafe(e, p, sp * 0.2, dt, -1);
+      if (e.actionT <= 0) { e.beamActive = false; e.action = 'recover'; e.actionT = 0.7; }
+    } else if (e.action === 'ignite') {
+      e.actionT -= dt;
+      if (e.actionT <= 0) {
+        const n = e.phase === 2 ? 5 : 4;
+        for (let i = 0; i < n; i++) {
+          const a = rand(0, TAU), rr = rand(120, 340);
+          const x = clamp(p.x + Math.cos(a) * rr, 110, W - 110);
+          const y = clamp(p.y + Math.sin(a) * rr * 0.7, 240, 660);
+          e.bombs.push({ x, y, t: 1.1, r: 96 });
+          addEffect('telegraphCircle', { x, y, radius: 96, color: '#ffc857', life: 1.1, maxLife: 1.1, ground: true });
+        }
+        e.action = 'recover'; e.actionT = 0.55;
+      }
+    } else if (e.action === 'recover') {
+      e.actionT -= dt;
+      if (e.actionT <= 0) {
+        e.action = 'idle';
+        e.attackT = rand(1.3, 2.0) * (e.phase === 2 ? 0.7 : 1);
+      }
+    }
+  }
+
+  function updateUndertow(e, dt, p) {
+    const sp = e.speed * (e.phase === 2 ? 1.2 : 1);
+    if (e.action === 'idle') {
+      bossMoveToward(e, p, sp * 0.55, dt, 300);
+      e.attackT -= dt;
+      if (e.attackT <= 0) {
+        const roll = Math.random();
+        if (roll < 0.3) {
+          e.action = 'draw';
+          e.actionT = e.phase === 2 ? 1.9 : 1.5;
+          e.pull = e.phase === 2 ? 150 : 105;
+          addEffect('ring', { x: e.x, y: e.y, r0: 520, r1: 120, color: '#ff4d63', life: e.actionT, maxLife: e.actionT, width: 3, ground: true });
+        } else if (roll < 0.55) {
+          e.action = 'maelstrom';
+          e.actionT = e.phase === 2 ? 2.9 : 2.4;
+          e.fireT = 0;
+          e.waveT = 0;
+        } else if (roll < 0.78) {
+          e.action = 'beamWind';
+          e.actionT = e.phase === 2 ? 0.7 : 0.95;
+          e.beamAngle = angleTo(e.x, e.y, p.x, p.y);
+          e.beamCount = e.phase === 2 ? 4 : 3;
+          e.beamWarn = e.actionT;
+          e.beamActive = false;
+        } else if (roll < 0.92) {
+          e.action = 'summon';
+          e.actionT = 0.7;
+        } else {
+          e.action = 'crush';
+          e.actionT = 0.8;
+          e.slamX = p.x; e.slamY = p.y;
+          addEffect('telegraphCircle', { x: p.x, y: p.y, radius: 260, color: '#ff4d63', life: 0.8, maxLife: 0.8, ground: true });
+        }
+      }
+    } else if (e.action === 'draw') {
+      // the tide pulls. it does not ask.
+      e.actionT -= dt;
+      const dx = e.x - p.x, dy = e.y - p.y;
+      const dd = Math.hypot(dx, dy) || 1;
+      if (dd > 90 && !p.dead) {
+        p.x += dx / dd * (e.pull || 105) * dt;
+        p.y += dy / dd * (e.pull || 105) * dt;
+        p.x = clamp(p.x, BOUNDS.left, BOUNDS.right);
+        p.y = clamp(p.y, BOUNDS.top, BOUNDS.bottom);
+      }
+      if (Math.random() < 0.6) spawnParticles(p.x, p.y, '#ff4d63', 1, 60, { life: 0.3, size: 1.4 });
+      if (e.actionT <= 0) { e.action = 'recover'; e.actionT = 0.5; }
+    } else if (e.action === 'maelstrom') {
+      e.actionT -= dt;
+      e.fireT -= dt;
+      e.waveT -= dt;
+      if (e.fireT <= 0) {
+        e.fireT = 0.11;
+        const arms = e.phase === 2 ? 6 : 4;
+        for (let i = 0; i < arms; i++) {
+          _spawnEnemyBullet(e.x, e.y, e.spiralAngle + i * TAU / arms, 210, e.dmg * 0.4, 6, '#ff4d63', 6);
+        }
+        e.spiralAngle += 0.2;
+      }
+      if (e.waveT <= 0) {
+        e.waveT = 0.9;
+        const n = e.phase === 2 ? 30 : 22;
+        for (let i = 0; i < n; i++) _spawnEnemyBullet(e.x, e.y, i / n * TAU + rand(-0.05, 0.05), 300, e.dmg * 0.35, 5.5, '#ff9a5c', 4.2);
+        addEffect('ring', { x: e.x, y: e.y, r0: 40, r1: 320, color: '#ff4d63', life: 0.6, maxLife: 0.6, width: 3 });
+      }
+      const dx = p.x - e.x, dy = p.y - e.y;
+      const dd = Math.hypot(dx, dy) || 1;
+      const drift = e.phase === 2 ? 46 : 32;
+      e.x += dx / dd * drift * dt;
+      e.y += dy / dd * drift * dt;
+      e.x = clamp(e.x, 130, W - 130);
+      e.y = clamp(e.y, 250, 650);
+      if (e.actionT <= 0) { e.action = 'recover'; e.actionT = 0.65; }
+    } else if (e.action === 'beamWind') {
+      e.actionT -= dt;
+      e.beamWarn = Math.max(0, e.actionT);
+      if (e.actionT <= 0) {
+        e.action = 'beam';
+        e.actionT = e.phase === 2 ? 3.2 : 2.6;
+        e.beamActive = true;
+        e.beamWarn = 0;
+        GG.audio.play('boss');
+      }
+    } else if (e.action === 'beam') {
+      e.actionT -= dt;
+      e.beamAngle += dt * (e.phase === 2 ? 0.8 : 0.55);
+      bossStrafe(e, p, sp * 0.16, dt, -1);
+      if (e.actionT <= 0) { e.beamActive = false; e.action = 'recover'; e.actionT = 0.7; }
+    } else if (e.action === 'crush') {
+      e.actionT -= dt;
+      if (e.actionT <= 0) {
+        if (dist(p.x, p.y, e.slamX, e.slamY) < 260 + p.r) hurtPlayer(e.dmg * 1.05, e);
+        addEffect('explosion', { x: e.slamX, y: e.slamY, radius: 290, color: '#ff4d63', life: 0.7, maxLife: 0.7 });
+        for (let i = 0; i < 24; i++) _spawnEnemyBullet(e.slamX, e.slamY, i / 24 * TAU, 230, e.dmg * 0.4, 6, '#ff4d63', 5);
+        G.shake = Math.max(G.shake, 14);
+        e.action = 'recover'; e.actionT = 0.7;
+      }
+    } else if (e.action === 'summon') {
+      e.actionT -= dt;
+      if (e.actionT <= 0) {
+        summonMinions(e, e.phase === 2 ? ['tidewretch', 'tidewretch', 'sparkjaw', 'floodlight'] : ['tidewretch', 'sparkjaw', 'floodlight'], 4);
+        e.action = 'recover'; e.actionT = 0.65;
+      }
+    } else if (e.action === 'recover') {
+      e.actionT -= dt;
+      if (e.actionT <= 0) {
+        e.action = 'idle';
+        e.attackT = rand(1.2, 1.8) * (e.phase === 2 ? 0.7 : 1);
+      }
+    }
+  }
+
   function summonMinions(e, types, spread) {
     for (let i = 0; i < types.length; i++) {
       const a = rand(0, TAU);
@@ -1599,17 +1991,18 @@
   // -----------------------------------------------------------------------
   // Projectiles
   // -----------------------------------------------------------------------
-  function _spawnEnemyBullet(x, y, angle, speed, dmg, r, color, life) {
+  function _spawnEnemyBullet(x, y, angle, speed, dmg, r, color, life, homing) {
     if (G.enemyBullets.length > 750) G.enemyBullets.shift();
     G.enemyBullets.push({
       x, y, px: x, py: y,
       vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
       r: r || 6, dmg: dmg || 8, color: color || '#ff5368',
-      life: life || 5, maxLife: life || 5
+      life: life || 5, maxLife: life || 5,
+      homing: homing || 0
     });
   }
-  function spawnEnemyBullet(x, y, angle, speed, dmg, r, color, life) {
-    _spawnEnemyBullet(x, y, angle, speed, dmg, r, color, life);
+  function spawnEnemyBullet(x, y, angle, speed, dmg, r, color, life, homing) {
+    _spawnEnemyBullet(x, y, angle, speed, dmg, r, color, life, homing);
   }
 
   function updatePlayerBullets(dt) {
@@ -1661,6 +2054,15 @@
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.life -= dt;
+      if (b.homing && !p.dead) {
+        const want = angleTo(b.x, b.y, p.x, p.y);
+        const cur = Math.atan2(b.vy, b.vx);
+        const delta = Math.atan2(Math.sin(want - cur), Math.cos(want - cur));
+        const turn = clamp(delta, -b.homing * dt, b.homing * dt);
+        const sp = Math.hypot(b.vx, b.vy);
+        b.vx = Math.cos(cur + turn) * sp;
+        b.vy = Math.sin(cur + turn) * sp;
+      }
       if (b.life <= 0 || b.x < -80 || b.x > W + 80 || b.y < -80 || b.y > H + 80) {
         b.dead = true;
         continue;
@@ -1834,12 +2236,46 @@
   // -----------------------------------------------------------------------
   function updateEvents(dt) {
     const run = G.run;
-    if (G.boss || run.grace > 0 || run.time > GG.RUN_LENGTH - 8) return;
+    if (G.boss || run.grace > 0 || run.time > run.length - 8) return;
     run.eventTimer -= dt;
     if (run.eventTimer > 0) return;
-    run.eventTimer = rand(29, 42);
+    run.eventTimer = rand(26, 38);
     if (run.time < 28) return;
     const roll = Math.random();
+    if (run.stage === 2) {
+      // The undercroft director: water pushes bodies up through the sump, and
+      // every lamp in the ceiling is a threat.
+      if (roll < 0.24) {
+        const side = randInt(0, 1);
+        for (let i = 0; i < 4; i++) spawnEnemy('tidewretch', side ? W + 40 : -40, 220 + rand(0, 450), { force: true });
+        addToast('FLOOD SURGE', 'The water is coming up the span.', 'danger');
+      } else if (roll < 0.44) {
+        for (let i = 0; i < 2; i++) {
+          const pos = spawnPosition(320);
+          spawnEnemy('floodlight', pos.x, pos.y, { force: true });
+        }
+        addToast('WORK LIGHTS', 'Something switched the lamps on.', 'danger');
+      } else if (roll < 0.6) {
+        const p = G.player;
+        for (let i = 0; i < 2; i++) {
+          const a = rand(0, TAU);
+          spawnCrate(p.x + Math.cos(a) * rand(150, 300), p.y + Math.sin(a) * rand(100, 220), false);
+        }
+        addToast('SALVAGE DROP', 'Bridge cargo. Break it open.', 'achievement');
+      } else if (roll < 0.82 && run.time > 90) {
+        const side = randInt(0, 1);
+        for (let i = 0; i < 4; i++) spawnEnemy('sparkjaw', side ? W + 40 : -40, 220 + rand(0, 450), { force: true });
+        addToast('LIVE CONDUIT', 'They are running the cables.', 'danger');
+      } else if (run.time > 150) {
+        const p = G.player;
+        for (let i = 0; i < 3; i++) {
+          const a = i / 3 * TAU + rand(0, 1);
+          spawnEnemy('wraith', clamp(p.x + Math.cos(a) * 380, 90, W - 90), clamp(p.y + Math.sin(a) * 280, 230, 670), { force: true });
+        }
+        addToast('COLD SPOTS', 'The fog still knows your name.', 'danger');
+      }
+      return;
+    }
     if (roll < 0.28) {
       // swarm ring
       const p = G.player;
@@ -2170,30 +2606,41 @@
     run.deathTimer = 0;
     const sv = C.save;
     const d = diff();
+    const lvl = run.levelData;
     const scoreTerm = Math.min(140, run.score / 3500);
     const killTerm = Math.min(110, run.kills * 0.04);
     const levelTerm = Math.min(40, run.level * 0.75);
     const bossTerm = run.bossKills * 15;
     const victoryTerm = victory ? 75 : 0;
     const base = scoreTerm + killTerm + levelTerm + bossTerm + victoryTerm;
-    let earned = Math.max(1, Math.floor(base * d.tokens)) + run.tokensBonus;
+    let earned = Math.max(1, Math.floor(base * d.tokens * lvl.tokenMul)) + run.tokensBonus;
     if (abandoned) earned = Math.max(1, Math.floor(earned * 0.65));
-    const oldBest = sv.best[run.diff] || 0;
+    const oldBest = sv.levelBest[run.levelId] || 0;
     const newBest = run.score > oldBest;
-    if (newBest) sv.best[run.diff] = Math.floor(run.score);
+    if (newBest) sv.levelBest[run.levelId] = Math.floor(run.score);
     sv.bestScore = Math.max(sv.bestScore || 0, Math.floor(run.score));
+    if (run.score > (sv.best[run.diff] || 0)) sv.best[run.diff] = Math.floor(run.score);
     sv.tokens += earned;
     sv.runs++;
     sv.totalKills += run.kills;
+    let newlyUnlocked = null;
     if (victory) {
       sv.wins = (sv.wins || 0) + 1;
       sv.nightmareUnlocked = true;
+      sv.levelWins[run.levelId] = (sv.levelWins[run.levelId] || 0) + 1;
+      const next = lvl.next ? GG.LEVELS[lvl.next] : null;
+      if (next && !sv.levels.includes(next.id)) {
+        sv.levels.push(next.id);
+        newlyUnlocked = next;
+      }
     }
     unlockAchievement('first_shift', run);
-    if (victory) unlockAchievement('bridge_held', run);
+    if (victory && run.levelId === 'span') unlockAchievement('bridge_held', run);
+    if (victory && run.levelId === 'undercroft') unlockAchievement('tide_broken', run);
+    if (sv.levelWins.span > 0 && sv.levelWins.undercroft > 0) unlockAchievement('double_shift', run);
     if (run.kills >= 100) unlockAchievement('century', run);
     if (run.score >= 50000) unlockAchievement('high_roller', run);
-    if (victory && run.diff === 'nightmare') unlockAchievement('nightmare_win', run);
+    if (victory && run.diff === 'nightmare' && run.levelId === 'span') unlockAchievement('nightmare_win', run);
     if (victory && run.damageTaken <= 0.01) unlockAchievement('untouchable', run);
     let totalArmory = 0;
     for (const id of GG.ARMORY_ORDER) totalArmory += sv.armory[id] || 0;
@@ -2219,6 +2666,12 @@
         tokensBonus: run.tokensBonus,
         difficulty: run.diff,
         char: run.char,
+        levelId: run.levelId,
+        levelName: lvl.name,
+        levelNum: lvl.num,
+        nextLevel: lvl.next && sv.levels.includes(lvl.next) ? lvl.next : null,
+        nextLevelName: newlyUnlocked ? newlyUnlocked.name : (lvl.next ? GG.LEVELS[lvl.next].name : null),
+        newlyUnlocked: newlyUnlocked ? newlyUnlocked.id : null,
         achievements: run.unlockedAchievements.slice()
       });
     }
@@ -2237,11 +2690,25 @@
     damage(n) { hurtPlayer(n || 10, null); },
     xp(n) { gainXp(n || 20); },
     win() {
+      const run = G.run;
       if (G.boss) killBoss(G.boss);
-      if (!G.boss) spawnBoss('fogfather', 3);
-      if (G.boss) killBoss(G.boss);
+      if (!G.boss && run && !run.victory) {
+        const idx = run.bossList.length - 1;
+        spawnBoss(run.bossList[idx], idx);
+        if (G.boss) killBoss(G.boss);
+      }
     },
     killBoss() { if (G.boss) killBoss(G.boss); },
+    hurtAll(n) {
+      for (const e of G.enemies.slice()) damageEnemy(e, n || 99999, { tiny: true, knock: 0 });
+    },
+    startLevel(id) { G.selectedLevel = id; startRun(); },
+    unlockLevel(id) {
+      if (GG.LEVELS[id] && !C.save.levels.includes(id)) {
+        C.save.levels.push(id);
+        C.persist();
+      }
+    },
     end: () => endRun(false, false),
     god(v) { G.god = v !== false; },
     cards: makeCards,
@@ -2257,6 +2724,7 @@
     makeCards, chooseCard, rerollCards, skipLevel, closeLevelUp: null,
     unlockAchievement, checkMetaAchievements, spawnCrate, addEffect,
     spawnParticles, addToast, debug, xpNeed,
+    levelUnlocked, level, levelFor: (id) => GG.levelFor(id),
     get BOUNDS() { return BOUNDS; }
   };
   window.__GG = debug;

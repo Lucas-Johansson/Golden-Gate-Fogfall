@@ -819,6 +819,153 @@ input[type="range"]::-webkit-slider-thumb {
 @keyframes tipIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes tipOut { to { opacity: 0; transform: translateY(-4px); } }
 
+/* ================================ LEVELS ================================ */
+#clock-panel .level-chip {
+  color: var(--muted); font-size: 7px; letter-spacing: .26em;
+  margin-bottom: 3px; opacity: .9;
+}
+#clock-panel .level-chip.level-2 { color: var(--mint); }
+
+/* deploy: operation selector */
+.deploy-level-bar { margin: 13px 54px 0; }
+.deploy-level-head { display: flex; align-items: baseline; gap: 14px; }
+.deploy-level-head .hud-kicker { color: var(--gold-dim); }
+.deploy-level-note {
+  font-family: var(--mono); font-size: 8px; letter-spacing: .1em; color: var(--dim);
+  text-transform: uppercase;
+}
+.deploy-level-note.warn { color: var(--gold-dim); }
+.level-select { display: flex; gap: 10px; margin-top: 7px; }
+.level-card {
+  position: relative; display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas: "num name state" "num meta state";
+  align-items: center; column-gap: 13px;
+  width: 372px; padding: 9px 14px 9px 16px;
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(12,24,30,.72), rgba(4,11,15,.86));
+  text-align: left; overflow: hidden;
+  transition: border-color .18s, background .18s, box-shadow .18s;
+}
+.level-card::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: var(--lv-color, var(--gold)); opacity: .5;
+}
+.level-card:hover { border-color: var(--line-strong); }
+.level-card.active {
+  border-color: var(--lv-color, var(--gold));
+  background: linear-gradient(180deg, rgba(24,38,42,.85), rgba(6,14,18,.92));
+  box-shadow: 0 0 0 1px rgba(255,255,255,.04), 0 10px 30px rgba(0,0,0,.4);
+}
+.level-card.active::before { opacity: 1; box-shadow: 0 0 18px var(--lv-color, var(--gold)); }
+.level-card.locked { opacity: .42; cursor: not-allowed; }
+.level-card .lv-num {
+  grid-area: num; font-family: var(--display); font-size: 23px; font-weight: 700;
+  color: var(--lv-color, var(--gold)); line-height: 1; letter-spacing: .02em;
+}
+.level-card .lv-name {
+  grid-area: name; font-family: var(--display); font-size: 17px; font-weight: 600;
+  letter-spacing: .1em; line-height: 1.05;
+}
+.level-card .lv-meta {
+  grid-area: meta; font-family: var(--mono); font-size: 7px; letter-spacing: .11em;
+  color: var(--muted); margin-top: 3px;
+}
+.level-card .lv-state {
+  grid-area: state; font-family: var(--mono); font-size: 7px; letter-spacing: .11em;
+  color: var(--dim); text-align: right; line-height: 1.45; white-space: nowrap;
+}
+.level-card .lv-state b { display: block; font-size: 12px; font-weight: 500; letter-spacing: .06em; }
+.level-card.active .lv-state { color: var(--lv-color, var(--gold)); }
+
+/* results: level line + descend button */
+.results-level {
+  font-family: var(--mono); font-size: 8px; letter-spacing: .2em;
+  color: var(--gold-dim); margin: -12px 0 16px;
+}
+.btn.next-level-btn {
+  width: 100%; height: 56px; margin-top: 16px; font-size: 12px;
+  border: 1px solid var(--mint); color: #06130f;
+  background: linear-gradient(90deg, #8ff5d2, #d6fff0 48%, #8ff5d2);
+  animation: nextPulse 2.4s ease-in-out infinite;
+}
+.btn.next-level-btn:hover { filter: brightness(1.08); }
+.btn.next-level-btn span { margin-left: 10px; }
+@keyframes nextPulse {
+  0%,100% { box-shadow: 0 0 0 0 rgba(143,245,210,.3), 0 12px 34px rgba(0,0,0,.4); }
+  50% { box-shadow: 0 0 0 7px rgba(143,245,210,0), 0 12px 46px rgba(143,245,210,.2); }
+}
+
+/* full-screen level intro card */
+.level-intro {
+  position: absolute; inset: 0; z-index: 18; pointer-events: none;
+  display: grid; place-items: center; opacity: 0;
+  background: radial-gradient(ellipse at 50% 50%, rgba(3,9,12,.9) 0%, rgba(2,6,9,.84) 46%, rgba(1,4,6,.55) 100%);
+}
+.level-intro.show { animation: levelIntro 2.8s ease forwards; }
+.li-inner { text-align: center; max-width: 780px; padding: 0 40px; }
+.li-index {
+  display: flex; align-items: center; justify-content: center; gap: 14px;
+  font-family: var(--mono); font-size: 10px; letter-spacing: .32em; color: var(--gold);
+  animation: liRise .7s ease both;
+}
+.li-bar { display: block; width: 46px; height: 1px; background: var(--line-strong); }
+.li-inner h2 {
+  margin: 12px 0 12px; font-family: var(--display); font-size: 76px; font-weight: 700;
+  letter-spacing: .06em; line-height: .94; color: var(--text);
+  text-shadow: 0 0 70px rgba(143,245,210,.2);
+  animation: liRise .8s .08s ease both;
+}
+.li-brief {
+  margin: 0 auto; max-width: 640px; color: #b9c5c2; font-size: 13px; line-height: 1.55;
+  animation: liRise .8s .16s ease both;
+}
+.li-objective {
+  margin-top: 18px; font-family: var(--mono); font-size: 9px; letter-spacing: .22em;
+  color: var(--mint);
+  animation: liRise .8s .24s ease both;
+}
+@keyframes levelIntro {
+  0% { opacity: 0; }
+  10% { opacity: 1; }
+  66% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes liRise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* field manual: level sheets */
+.level-sheet {
+  display: flex; align-items: center; gap: 22px;
+  padding: 18px 22px; border: 1px solid var(--line);
+  background: linear-gradient(90deg, rgba(12,24,30,.72), rgba(4,11,15,.86));
+  border-left: 3px solid var(--lv-color, var(--gold));
+}
+.level-sheet + .level-sheet { margin-top: 12px; }
+.level-sheet.locked { opacity: .48; }
+.level-sheet .ls-index {
+  font-family: var(--display); font-size: 40px; font-weight: 700; line-height: .9;
+  color: var(--lv-color, var(--gold)); min-width: 78px; letter-spacing: .02em;
+}
+.level-sheet .ls-body { flex: 1; }
+.level-sheet h4 {
+  margin: 0 0 3px; font-family: var(--display); font-size: 24px; letter-spacing: .08em;
+}
+.level-sheet .ls-meta {
+  font-family: var(--mono); font-size: 8px; letter-spacing: .12em; color: var(--dim);
+  margin-bottom: 6px;
+}
+.level-sheet p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; max-width: 760px; }
+.level-sheet .ls-state {
+  font-family: var(--mono); font-size: 8px; letter-spacing: .12em; text-align: right;
+  color: var(--dim); min-width: 130px;
+}
+.level-sheet .ls-state b { display: block; font-family: var(--display); font-size: 22px; font-weight: 600; color: var(--lv-color, var(--gold)); letter-spacing: .04em; }
+.level-sheet .ls-state.held { color: var(--mint); }
+.level-sheet .ls-state.held b { color: var(--mint); }
+
 /* =============================== MISC =================================== */
 #stage.playing { cursor: none; }
 
